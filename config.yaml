@@ -1,0 +1,95 @@
+# ===================执行顺序 1/8：运行模式===================
+mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认）
+
+# ===================执行顺序 2/8：输入===================
+input:
+  source: test.jpg # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
+
+# ===================执行顺序 3/8：全局运行行为===================
+runtime:
+  verbose: true # 是否打印详细日志，默认: true（建议调试时开启）
+
+# ===================执行顺序 4/8：Detector 前预处理===================
+# 说明：detect_only / detect_decode 会执行；decode_only 不执行
+preprocess_detector:
+  grayscale: false # 是否转灰度，默认: false
+  enhance_contrast: false # 是否增强对比度（CLAHE），默认: false
+  clahe_clip_limit: 2.0 # CLAHE 强度（enhance_contrast=true 生效），默认: 2.0
+  clahe_tile_grid_size: 8 # CLAHE 网格大小（enhance_contrast=true 生效），默认: 8
+  denoise: none # 降噪策略: none | gaussian | median，默认: none
+  gaussian_kernel_size: 3 # Gaussian 核大小（denoise=gaussian 生效，建议奇数），默认: 3
+  median_kernel_size: 3 # Median 核大小（denoise=median 生效，建议奇数），默认: 3
+  binarize: none # 二值化: none | otsu | adaptive，默认: none
+  adaptive_block_size: 31 # 自适应阈值窗口（binarize=adaptive 生效，建议奇数），默认: 31
+  adaptive_c: 5 # 自适应阈值常量 C（binarize=adaptive 生效），默认: 5
+  morphology: none # 形态学: none | open | close，默认: none
+  morphology_kernel_size: 3 # 形态学核大小（morphology!=none 生效），默认: 3
+  deskew: false # 是否倾斜矫正，默认: false
+
+# ===================执行顺序 5/8：Detector（定位）===================
+detector:
+  # 说明：
+  # - 这里只决定“怎么找框”，不负责解码内容
+  # - name 必须和注册中心里已注册的检测器同名
+  # - params 为该检测器私有参数，不同检测器字段可不同
+  name: yolo # 定位器名称（需已注册）；如 yolo / opencv_detector 等，默认: yolo
+  params:
+    weights: models/best.pt # YOLO 权重文件路径（name=yolo 时常用）
+    conf_thres: 0.25 # YOLO 置信度阈值；越高误检越少、漏检可能更多（name=yolo 时常用）
+
+# ===================执行顺序 6/8：Decoder 前预处理===================
+# 说明：
+# - decode_only / detect_decode 会执行；detect_only 不执行
+# - 这些参数主要用于“解码前”的图像增强（通常作用于整图或 ROI）
+# - 写 null 表示“不覆盖”，程序会回退到函数默认值
+# - 想只调某一个步骤时，把对应项改为具体值即可，其他保持 null
+# - enabled=false 时会直接跳过 decoder 前预处理链
+preprocess_decoder:
+  enabled: true # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
+  grayscale: null # 是否转灰度；true/false 明确控制，null=使用默认值(false)，默认: null
+  enhance_contrast: null # 是否开启 CLAHE 对比度增强；null=使用默认值(false)，默认: null
+  clahe_clip_limit: null # CLAHE 强度，值越大增强越强；仅 enhance_contrast=true 生效，null=2.0，默认: null
+  clahe_tile_grid_size: null # CLAHE 网格大小；仅 enhance_contrast=true 生效，null=8，默认: null
+  denoise: null # 降噪方法: none | gaussian | median；null=none，默认: null
+  gaussian_kernel_size: null # Gaussian 核大小（建议奇数）；仅 denoise=gaussian 生效，null=3，默认: null
+  median_kernel_size: null # Median 核大小（建议奇数）；仅 denoise=median 生效，null=3，默认: null
+  binarize: otsu # 二值化方法: none | otsu | adaptive；null=none，默认: null（此处示例为 otsu）
+  adaptive_block_size: null # 自适应阈值窗口大小（建议奇数）；仅 binarize=adaptive 生效，null=31，默认: null
+  adaptive_c: null # 自适应阈值常量 C；仅 binarize=adaptive 生效，null=5，默认: null
+  morphology: null # 形态学操作: none | open | close；null=none，默认: null
+  morphology_kernel_size: null # 形态学核大小；仅 morphology!=none 生效，null=3，默认: null
+  deskew: null # 是否做倾斜矫正；true/false 明确控制，null=使用默认值(false)，默认: null
+
+# ===================执行顺序 7/8：Decoder（解码）===================
+decoder:
+  # 说明：
+  # - 这里只决定“怎么读码”，不负责找框
+  # - name 必须和注册中心里已注册的解码器同名
+  # - params 为该解码器私有参数，不同解码器字段可不同
+  name: zxing # 解码器名称（需已注册）；如 zxing / zbar 等，默认: zxing
+  params:
+    timeout: 0.2 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
+    symbols: null # 限制解码类型列表（例如 [QRCODE, DATA_MATRIX]）；null 表示不限制
+
+# ===================执行顺序 7.5/8：detect+decode 组合策略===================
+pipeline:
+  # 说明：
+  # - 这段主要在 detect_decode 模式生效
+  # - 用 detector 的类别结果去约束 decoder 的候选类型，可减少误识别并提速
+  use_class_prior: true # 是否启用类别先验约束；true 时会尝试根据类别映射限制解码类型，默认: false
+  prior_min_conf: 0.25 # 先验生效的最小检测置信度；低于该值不使用先验，默认: 0.0
+  class_symbol_map: # detector 类别 -> decoder 类型映射；未命中时按 decoder.params.symbols 或全类型解码
+    qrcode: [QRCODE]
+    dmcode: [DATA_MATRIX]
+    barcode: [CODE128, CODE39, EAN13, EAN8, UPCA, UPCE, PDF417, ITF]
+
+# ===================执行顺序 8/8：输出===================
+output:
+  # 说明：
+  # - output 只控制结果展示与落盘，不影响识别逻辑
+  # - save=false 时通常不会写可视化结果文件
+  save: false # 是否保存结果文件（可视化图、报表等）；默认: false
+  save_dir: null # 保存目录；null 表示由程序自动分配目录，默认: null
+  show: false # 是否弹窗显示可视化结果（调试常用）；默认: false
+  save_csv: true # 是否输出结构化 CSV 结果；默认: true
+  save_summary: true # 是否输出汇总 summary（成功率/耗时等）；默认: true
