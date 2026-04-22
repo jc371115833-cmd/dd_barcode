@@ -1,7 +1,7 @@
 [project]
 name = "yolozxing-modular"
 version = "0.1.0"
-description = "Add your description here"
+description = "基于模块化架构的 YOLO+ZXing 高性能条码/二维码检测与解码框架"
 readme = "README.md"
 authors = [
     { name = "handsome-boy_lingyao14", email = "jc371115833@outlook.com" }

@@ -19,11 +19,24 @@ from yolozxing_modular.output import SummaryReporter, Visualizer
 
 
 def _register_builtin_plugins() -> None:
+    """
+    注册系统内置的检测器和解码器插件。
+    将 YOLO 和 ZXing 默认注册至 registry。
+    """
     detector_registry.register("yolo", lambda params=None: YoloDetector(params=params))
     decoder_registry.register("zxing", lambda params=None: ZxingDecoder(params=params))
 
 
 def _imread_unicode(image_path: str) -> np.ndarray:
+    """
+    使用 OpenCV 读取可能包含中文路径的图像文件。
+    
+    Args:
+        image_path: 图像路径
+        
+    Returns:
+        numpy.ndarray: 读取的图像数据 (BGR 格式)
+    """
     file_bytes = np.fromfile(os.fspath(image_path), dtype=np.uint8)
     img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
     if img is None:
@@ -342,6 +355,10 @@ def _run_camera_mode(
 
 
 def main() -> None:
+    """
+    项目命令行主入口点。
+    负责解析命令行参数、加载配置文件、初始化注册表、并根据配置分发至对应的执行模式 (图片/文件夹或摄像头)。
+    """
     parser = argparse.ArgumentParser(description="modular detect/decode pipeline")
     parser.add_argument("--config", type=str, default="config.yaml", help="配置文件路径")
     args = parser.parse_args()

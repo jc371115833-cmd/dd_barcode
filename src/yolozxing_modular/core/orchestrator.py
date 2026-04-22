@@ -10,12 +10,31 @@ from .registry import decoder_registry, detector_registry
 
 
 class Orchestrator:
+    """
+    核心编排器，负责协调输入数据、预处理、检测器(Detector)与解码器(Decoder)的执行流程。
+    支持三种模式: detect_only, decode_only, detect_decode。
+    """
     def __init__(self, config: AppConfig) -> None:
+        """
+        初始化编排器。
+        
+        Args:
+            config: 应用程序配置模型
+        """
         self.config = config
         self.detector = detector_registry.build(config.detector.name, params=config.detector.params)
         self.decoder = decoder_registry.build(config.decoder.name, params=config.decoder.params)
 
     def run(self, image: Any = None) -> RunOutput:
+        """
+        执行主流程。
+        
+        Args:
+            image: 输入的图像数组 (numpy.ndarray)
+            
+        Returns:
+            RunOutput: 包含检测结果、解码结果和时间统计信息的输出对象
+        """
         mode = self.config.mode
         context: Dict[str, Any] = {
             "pipeline": self.config.pipeline,

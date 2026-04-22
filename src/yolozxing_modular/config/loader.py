@@ -22,6 +22,16 @@ from .schema import (
 
 
 def load_config(path: str) -> AppConfig:
+    """
+    从指定路径加载主配置文件 (YAML)，并解析为 AppConfig 实体。
+    同时会处理输入路径、摄像头配置路径等的相对转绝对逻辑。
+    
+    Args:
+        path: 配置文件路径 (如 config.yaml)
+        
+    Returns:
+        AppConfig: 解析后的配置实体对象
+    """
     cfg_path = Path(path)
     if not cfg_path.exists():
         raise FileNotFoundError(f"config 文件不存在: {cfg_path}")
