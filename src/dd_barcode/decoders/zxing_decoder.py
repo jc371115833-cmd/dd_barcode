@@ -12,22 +12,41 @@ class ZxingDecoder:
         if image is None:
             return []
         if rois:
-            return self._decode_rois(image, rois)
-        return self._decode_full_image(image)
+            return self._decode_rois(image, rois, context)
+        return self._decode_full_image(image, context)
 
-    def _decode_full_image(self, image: Any) -> List[DecodeResult]:
-        return self._decode_image_with_scale(image=image, offset_xy=(0, 0))
+    def _decode_full_image(self, image: Any, context: Dict[str, Any]) -> List[DecodeResult]:
+        # 全图解码时，也应该过一遍 decoder 预处理
+        from dd_barcode.preprocess import run_decoder_preprocess
+        processed_image = run_decoder_preprocess(image, context.get("decoder_preprocess"), save_ctx=context.get("save_ctx"))
+        return self._decode_image_with_scale(image=processed_image, offset_xy=(0, 0))
 
-    def _decode_rois(self, image: Any, rois: List[Detection]) -> List[DecodeResult]:
+    def _decode_rois(self, image: Any, rois: List[Detection], context: Dict[str, Any]) -> List[DecodeResult]:
         all_items: List[DecodeResult] = []
-        for det in rois:
+        for i, det in enumerate(rois):
             x, y, w, h = det.bbox
             if w <= 0 or h <= 0:
                 continue
             roi = image[y : y + h, x : x + w]
             if roi is None or getattr(roi, "size", 0) == 0:
                 continue
-            all_items.extend(self._decode_image_with_scale(image=roi, offset_xy=(x, y)))
+            
+            # 对截取出的 ROI 进行单独的 decoder 预处理
+            from dd_barcode.preprocess import run_decoder_preprocess
+            save_ctx = context.get("save_ctx")
+            if save_ctx:
+                # 复制一份 save_ctx，修改 file_name 加上 roi_i 后缀以区分
+                import copy
+                from pathlib import Path
+                roi_save_ctx = copy.deepcopy(save_ctx)
+                p = Path(roi_save_ctx.get("file_name", "unknown.jpg"))
+                roi_save_ctx["file_name"] = f"{p.stem}_roi{i}{p.suffix}"
+            else:
+                roi_save_ctx = None
+                
+            processed_roi = run_decoder_preprocess(roi, context.get("decoder_preprocess"), save_ctx=roi_save_ctx)
+
+            all_items.extend(self._decode_image_with_scale(image=processed_roi, offset_xy=(x, y)))
         return self._deduplicate(all_items)
 
     def _decode_image_with_scale(self, image: Any, offset_xy: Tuple[int, int]) -> List[DecodeResult]:

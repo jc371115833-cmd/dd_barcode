@@ -18,18 +18,23 @@ runtime:
 # ===================执行顺序 4/8：Detector 前预处理===================
 # 说明：detect_only / detect_decode 会执行；decode_only 不执行
 preprocess_detector:
-  grayscale: false # 是否转灰度，默认: false
+  grayscale: null # 是否转灰度，默认: false
+
   enhance_contrast: false # 是否增强对比度（CLAHE），默认: false
   clahe_clip_limit: 2.0 # CLAHE 强度（enhance_contrast=true 生效），默认: 2.0
   clahe_tile_grid_size: 8 # CLAHE 网格大小（enhance_contrast=true 生效），默认: 8
+
   denoise: none # 降噪策略: none | gaussian | median，默认: none
   gaussian_kernel_size: 3 # Gaussian 核大小（denoise=gaussian 生效，建议奇数），默认: 3
   median_kernel_size: 3 # Median 核大小（denoise=median 生效，建议奇数），默认: 3
+
   binarize: none # 二值化: none | otsu | adaptive，默认: none
   adaptive_block_size: 31 # 自适应阈值窗口（binarize=adaptive 生效，建议奇数），默认: 31
   adaptive_c: 5 # 自适应阈值常量 C（binarize=adaptive 生效），默认: 5
+
   morphology: none # 形态学: none | open | close，默认: none
   morphology_kernel_size: 3 # 形态学核大小（morphology!=none 生效），默认: 3
+
   deskew: false # 是否倾斜矫正，默认: false
 
 # ===================执行顺序 5/8：Detector（定位）===================
@@ -51,19 +56,25 @@ detector:
 # - 想只调某一个步骤时，把对应项改为具体值即可，其他保持 null
 # - enabled=false 时会直接跳过 decoder 前预处理链
 preprocess_decoder:
-  enabled: true # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
+  enabled: false # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
+
   grayscale: null # 是否转灰度；true/false 明确控制，null=使用默认值(false)，默认: null
+
   enhance_contrast: null # 是否开启 CLAHE 对比度增强；null=使用默认值(false)，默认: null
   clahe_clip_limit: null # CLAHE 强度，值越大增强越强；仅 enhance_contrast=true 生效，null=2.0，默认: null
   clahe_tile_grid_size: null # CLAHE 网格大小；仅 enhance_contrast=true 生效，null=8，默认: null
+
   denoise: null # 降噪方法: none | gaussian | median；null=none，默认: null
   gaussian_kernel_size: null # Gaussian 核大小（建议奇数）；仅 denoise=gaussian 生效，null=3，默认: null
   median_kernel_size: null # Median 核大小（建议奇数）；仅 denoise=median 生效，null=3，默认: null
-  binarize: otsu # 二值化方法: none | otsu | adaptive；null=none，默认: null（此处示例为 otsu）
+
+  binarize: null # 二值化方法: none | otsu | adaptive；null=none，默认: null（此处示例为 otsu）
   adaptive_block_size: null # 自适应阈值窗口大小（建议奇数）；仅 binarize=adaptive 生效，null=31，默认: null
   adaptive_c: null # 自适应阈值常量 C；仅 binarize=adaptive 生效，null=5，默认: null
+  
   morphology: null # 形态学操作: none | open | close；null=none，默认: null
   morphology_kernel_size: null # 形态学核大小；仅 morphology!=none 生效，null=3，默认: null
+
   deskew: null # 是否做倾斜矫正；true/false 明确控制，null=使用默认值(false)，默认: null
 
 # ===================执行顺序 7/8：Decoder（解码）===================
@@ -74,7 +85,7 @@ decoder:
   # - params 为该解码器私有参数，不同解码器字段可不同
   name: zxing # 解码器名称（需已注册）；如 zxing / zbar 等，默认: zxing
   params:
-    timeout: 0.2 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
+    timeout: 1 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
     symbols: null # 限制解码类型列表（例如 [QRCODE, DATA_MATRIX]）；null 表示不限制
 
     multi_scale: true # 是否开启多尺度解码（图片放大或缩小后再尝试解码），默认: false
@@ -102,3 +113,4 @@ output:
   show: false # 是否弹窗显示可视化结果（调试常用）；默认: false
   save_csv: true # 是否输出结构化 CSV 结果；默认: true
   save_summary: true # 是否输出汇总 summary（成功率/耗时等）；默认: true
+  save_preprocess_steps: true # 是否保存每一步预处理的过程图像，默认: false

@@ -177,7 +177,12 @@ def _run_image_mode(
         img = _imread_unicode(fp)
         read_ms = round((time.perf_counter() - t0) * 1000, 2)
 
-        out = orchestrator.run(image=img)
+        save_ctx = {
+            "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
+            "target_dir": target_dir,
+            "file_name": Path(fp).name
+        }
+        out = orchestrator.run(image=img, save_ctx=save_ctx)
         stats = dict(out.stats)
         stats["read_img_ms"] = read_ms
         stats["total_ms"] = round(read_ms + stats.get("total_ms", 0.0), 2)
@@ -272,7 +277,12 @@ def _run_camera_mode(
             frame_idx += 1
             frame_name = f"camera_{camera_cfg.camera_index}_frame_{frame_idx:06d}.jpg"
 
-            out = orchestrator.run(image=frame)
+            save_ctx = {
+                "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
+                "target_dir": target_dir,
+                "file_name": frame_name
+            }
+            out = orchestrator.run(image=frame, save_ctx=save_ctx)
             stats = dict(out.stats)
             stats["read_img_ms"] = 0.0
             rows = _to_row_items(out.decodes, stats)

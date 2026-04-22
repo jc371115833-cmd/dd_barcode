@@ -114,6 +114,29 @@ def preprocess_deskew(image: Any, enabled: bool) -> Any:
     return cv2.warpAffine(image, m, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
+def _save_step_image(image: Any, save_ctx: dict, prefix: str, step_name: str) -> None:
+    if not save_ctx or not save_ctx.get("save_preprocess_steps"):
+        return
+    if image is None:
+        return
+    target_dir = save_ctx.get("target_dir")
+    file_name = save_ctx.get("file_name", "unknown.jpg")
+    if not target_dir:
+        return
+    import os
+    from pathlib import Path
+    step_dir = os.path.join(target_dir, "preprocess_steps")
+    os.makedirs(step_dir, exist_ok=True)
+    
+    stem = Path(file_name).stem
+    ext = Path(file_name).suffix or ".jpg"
+    save_path = os.path.join(step_dir, f"{stem}_{prefix}_{step_name}{ext}")
+    ok, encoded = cv2.imencode(ext, image)
+    if ok:
+        with open(save_path, "wb") as f:
+            f.write(encoded.tobytes())
+
+
 def _run_common_pipeline(
     image: Any,
     grayscale: bool,
@@ -129,18 +152,41 @@ def _run_common_pipeline(
     morphology: str,
     morphology_kernel_size: int,
     deskew: bool,
+    save_ctx: dict = None,
+    prefix: str = "pre",
 ) -> Any:
     out = image
-    out = preprocess_grayscale(out, grayscale)
-    out = preprocess_enhance_contrast(out, enhance_contrast, clahe_clip_limit, clahe_tile_grid_size)
-    out = preprocess_denoise(out, denoise, gaussian_kernel_size, median_kernel_size)
-    out = preprocess_binarize(out, binarize, adaptive_block_size, adaptive_c)
-    out = preprocess_morphology(out, morphology, morphology_kernel_size)
-    out = preprocess_deskew(out, deskew)
+    step_idx = 1
+
+    if grayscale:
+        out = preprocess_grayscale(out, grayscale)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_gray")
+        step_idx += 1
+    if enhance_contrast:
+        out = preprocess_enhance_contrast(out, enhance_contrast, clahe_clip_limit, clahe_tile_grid_size)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_clahe")
+        step_idx += 1
+    if denoise and denoise.lower() != "none":
+        out = preprocess_denoise(out, denoise, gaussian_kernel_size, median_kernel_size)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_denoise_{denoise}")
+        step_idx += 1
+    if binarize and binarize.lower() != "none":
+        out = preprocess_binarize(out, binarize, adaptive_block_size, adaptive_c)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_binarize_{binarize}")
+        step_idx += 1
+    if morphology and morphology.lower() != "none":
+        out = preprocess_morphology(out, morphology, morphology_kernel_size)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_morphology_{morphology}")
+        step_idx += 1
+    if deskew:
+        out = preprocess_deskew(out, deskew)
+        _save_step_image(out, save_ctx, prefix, f"{step_idx}_deskew")
+        step_idx += 1
+
     return out
 
 
-def run_detector_preprocess(image: Any, cfg: Any) -> Any:
+def run_detector_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
     return _run_common_pipeline(
         image=image,
         grayscale=bool(getattr(cfg, "grayscale", False)),
@@ -156,10 +202,12 @@ def run_detector_preprocess(image: Any, cfg: Any) -> Any:
         morphology=str(getattr(cfg, "morphology", "none")),
         morphology_kernel_size=int(getattr(cfg, "morphology_kernel_size", 3)),
         deskew=bool(getattr(cfg, "deskew", False)),
+        save_ctx=save_ctx,
+        prefix="det",
     )
 
 
-def run_decoder_preprocess(image: Any, cfg: Any) -> Any:
+def run_decoder_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
     if not bool(getattr(cfg, "enabled", True)):
         return image
     return _run_common_pipeline(
@@ -177,4 +225,6 @@ def run_decoder_preprocess(image: Any, cfg: Any) -> Any:
         morphology=str(_coalesce(getattr(cfg, "morphology", None), "none")),
         morphology_kernel_size=int(_coalesce(getattr(cfg, "morphology_kernel_size", None), 3)),
         deskew=bool(_coalesce(getattr(cfg, "deskew", None), False)),
+        save_ctx=save_ctx,
+        prefix="dec",
     )

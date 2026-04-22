@@ -80,6 +80,7 @@ class OutputConfig:
     show: bool = False
     save_csv: bool = True
     save_summary: bool = True
+    save_preprocess_steps: bool = False
 
 
 @dataclass
