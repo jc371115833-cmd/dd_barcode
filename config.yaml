@@ -8,8 +8,8 @@ camera:
 
 # ===================执行顺序 2/8：输入===================
 input:
-  # source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
-  source: test1.jpg
+  source: C:\\Users\\ROG\\Desktop\\二维码数据集\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
+  # source: test1.jpg
 
 # ===================执行顺序 3/8：全局运行行为===================
 runtime:
@@ -45,8 +45,9 @@ detector:
   # - params 为该检测器私有参数，不同检测器字段可不同
   name: yolo # 定位器名称（需已注册）；如 yolo / opencv_detector 等，默认: yolo
   params:
-    weights: models/yolo26/yolo26n/weights/best.pt # YOLO 权重文件路径（name=yolo 时常用）
+    weights: models/yolo26/yolo26n/weights/best.onnx # YOLO 权重文件路径（name=yolo 时常用）
     conf_thres: 0.25 # YOLO 置信度阈值；越高误检越少、漏检可能更多（name=yolo 时常用）
+    device: "cpu" # 推理设备；可选 "cpu", "0", "0,1" 等；如果不填或 null，将自动选择
 
 # ===================执行顺序 6/8：Decoder 前预处理===================
 # 说明：
@@ -56,7 +57,7 @@ detector:
 # - 想只调某一个步骤时，把对应项改为具体值即可，其他保持 null
 # - enabled=false 时会直接跳过 decoder 前预处理链
 preprocess_decoder:
-  enabled: true # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
+  enabled: false # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
 
   grayscale: null # 是否转灰度；true/false 明确控制，null=使用默认值(false)，默认: null
 
@@ -85,7 +86,7 @@ decoder:
   # - params 为该解码器私有参数，不同解码器字段可不同
   name: zxing # 解码器名称（需已注册）；如 zxing / zbar 等，默认: zxing
   params:
-    timeout: 1 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
+    timeout: 0.2 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
     symbols: null # 限制解码类型列表（例如 [QRCODE, DATA_MATRIX]）；null 表示不限制
 
     multi_scale: true # 是否开启多尺度解码（图片放大或缩小后再尝试解码），默认: false
@@ -113,4 +114,4 @@ output:
   show: false # 是否弹窗显示可视化结果（调试常用）；默认: false
   save_csv: true # 是否输出结构化 CSV 结果；默认: true
   save_summary: true # 是否输出汇总 summary（成功率/耗时等）；默认: true
-  save_preprocess_steps: true # 是否保存每一步预处理的过程图像，默认: false
+  save_preprocess_steps: false # 是否保存每一步预处理的过程图像，默认: false

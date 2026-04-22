@@ -67,7 +67,7 @@ class ZxingDecoder:
             else:
                 scaled = image
             all_items.extend(self._decode_once(scaled, scale, offset_xy))
-            if all_items and not multi_scale:
+            if all_items:
                 break
         return self._deduplicate(all_items)
 

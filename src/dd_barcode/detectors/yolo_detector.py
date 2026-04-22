@@ -18,10 +18,21 @@ class YoloDetector:
         if not weights:
             raise ValueError("detector.params.weights 不能为空（name=yolo 时必填）")
 
-        model = self._get_model(weights)
+        device = self.params.get("device", None)
+        model = self._get_model(weights, device)
         conf_thres = float(self.params.get("conf_thres", 0.25))
         iou_thres = float(self.params.get("iou_thres", 0.45))
-        results = model(image, verbose=False, conf=conf_thres, iou=iou_thres)
+        device = self.params.get("device", None)
+        
+        predict_kwargs = {
+            "verbose": False,
+            "conf": conf_thres,
+            "iou": iou_thres,
+        }
+        if device is not None:
+            predict_kwargs["device"] = device
+            
+        results = model(image, **predict_kwargs)
         if not results:
             return []
 
@@ -57,13 +68,14 @@ class YoloDetector:
         return dets
 
     @classmethod
-    def _get_model(cls, weights: str):
-        if weights in cls._model_cache:
-            return cls._model_cache[weights]
+    def _get_model(cls, weights: str, device: str | None = None):
+        cache_key = f"{weights}_{device}" if device else weights
+        if cache_key in cls._model_cache:
+            return cls._model_cache[cache_key]
         try:
             from ultralytics import YOLO
         except ImportError as exc:
             raise RuntimeError("未安装 ultralytics，请先安装后再使用 yolo detector") from exc
         model = YOLO(weights)
-        cls._model_cache[weights] = model
+        cls._model_cache[cache_key] = model
         return model
