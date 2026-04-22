@@ -8,7 +8,7 @@
 - **多阶段预处理**：提供 `preprocess_detector` 和 `preprocess_decoder` 两个独立阶段，支持灰度化、CLAHE 对比度增强、高斯/中值降噪、Otsu/自适应二值化、形态学操作等。
 - **丰富的输入源**：支持单张图片、批量文件夹，以及摄像头实时视频流输入（帧率控制、视频录制、结果叠加）。
 - **模块化插件架构**：通过 `registry` 注册中心管理，轻松接入不同的检测器（如 OpenCV 传统检测）或解码器（如 ZBar）。
-- **详尽的统计输出**：生成可视化结果图、`result.csv`（详细解码结果与耗时）、`yolo_detections.csv`（目标检测结果），以及多维度聚合的 `summary.txt`（包含解码率、按图片平均耗时、各阶段耗时、检测类别分布）。
+- **详尽的统计输出**：生成可视化结果图、`result.csv`（详细解码结果与耗时）、`yolo_detections.csv`（目标检测结果），以及多维度聚合的 `summary.txt`（包含解码率、按图片平均耗时、各阶段耗时、检测类别分布）。此外还支持保存**多阶段的预处理过程图**，方便深度调试。
 
 ## ⚙️ 环境依赖与安装
 
@@ -38,7 +38,7 @@ uv pip install torch torchvision torchaudio --torch-backend=auto
 所有参数均通过配置文件驱动，避免了冗长的命令行参数。项目中提供了主配置 `config.yaml` 和摄像头专属配置 `camera_config.yaml`。
 
 ### 运行图片/文件夹模式
-确保 `config.yaml` 中 `camera.enabled: false`，然后运行：
+确保 `config.yaml` 中 `camera.enabled: false`，配置好 `input.source`（可以是单张图片或文件夹），然后运行：
 
 ```bash
 uv run dd-barcode --config config.yaml
@@ -75,3 +75,6 @@ dd_barcode/
 1. **添加新检测器**：继承 `Detector`，在 `src/dd_barcode/detectors/` 实现逻辑，并在 `cli.py` 中通过 `detector_registry.register` 注册。
 2. **添加新解码器**：继承 `Decoder`，在 `src/dd_barcode/decoders/` 实现逻辑，通过 `decoder_registry.register` 注册。
 3. **增加预处理方法**：在 `src/dd_barcode/preprocess/stages.py` 中扩展对应函数，并在 `config/schema.py` 补充配置项即可。
+
+---
+*Created by [handsome-boy_lingyao14] | 基于 Python & OpenCV & Ultralytics*
