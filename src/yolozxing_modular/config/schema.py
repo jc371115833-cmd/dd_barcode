@@ -4,6 +4,12 @@ from typing import Any, Dict, List, Optional
 
 
 @dataclass
+class CameraSwitchConfig:
+    enabled: bool = False
+    config_path: str = "camera_config.yaml"
+
+
+@dataclass
 class InputConfig:
     source: str
 
@@ -77,8 +83,38 @@ class OutputConfig:
 
 
 @dataclass
+class CameraDisplayConfig:
+    show_window: bool = True
+    window_title: str = "YOLOZXing Modular Camera"
+    quit_key: str = "q"
+    show_overlay: bool = True
+    show_fps: bool = True
+    show_mode: bool = True
+    show_frame_index: bool = True
+
+
+@dataclass
+class CameraOutputConfig:
+    save_video: bool = True
+    video_name: Optional[str] = None
+    video_codec: str = "mp4v"
+    video_fps: Optional[float] = None
+    save_frames: bool = False
+
+
+@dataclass
+class CameraConfig:
+    camera_index: int = 0
+    target_fps: Optional[float] = 30.0
+    max_frames: Optional[int] = None
+    display: CameraDisplayConfig = field(default_factory=CameraDisplayConfig)
+    output: CameraOutputConfig = field(default_factory=CameraOutputConfig)
+
+
+@dataclass
 class AppConfig:
     mode: str = "detect_decode"
+    camera: CameraSwitchConfig = field(default_factory=CameraSwitchConfig)
     input: InputConfig = field(default_factory=lambda: InputConfig(source="test.jpg"))
     runtime: RuntimeConfig = field(default_factory=RuntimeConfig)
     preprocess_detector: DetectorPreprocessConfig = field(default_factory=DetectorPreprocessConfig)

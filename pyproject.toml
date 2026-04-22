@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=1.26.0",
     "opencv-python>=4.10.0.0",
     "zxing-cpp>=2.2.0",
+    "ultralytics>=8.4.40",
 ]
 
 [project.scripts]

@@ -28,27 +28,49 @@ class Orchestrator:
         if mode == "detect_only":
             t_pre = time.perf_counter()
             det_img = run_detector_preprocess(image, self.config.preprocess_detector)
-            out.stats["preprocess_ms"] = round((time.perf_counter() - t_pre) * 1000, 2)
+            pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
+            out.stats["preprocess_ms"] = pre_ms
+            out.stats["preprocess_detector_ms"] = pre_ms
+            out.stats["preprocess_decoder_ms"] = 0.0
             t_det = time.perf_counter()
             out.detections = self.detector.detect(det_img, context)
-            out.stats["detect_ms"] = round((time.perf_counter() - t_det) * 1000, 2)
+            yolo_ms = round((time.perf_counter() - t_det) * 1000, 2)
+            out.stats["yolo_detect_ms"] = yolo_ms
+            out.stats["zxing_detect_ms"] = 0.0
+            out.stats["detect_ms"] = yolo_ms
         elif mode == "decode_only":
             t_pre = time.perf_counter()
             dec_img = run_decoder_preprocess(image, self.config.preprocess_decoder)
-            out.stats["preprocess_ms"] = round((time.perf_counter() - t_pre) * 1000, 2)
+            pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
+            out.stats["preprocess_ms"] = pre_ms
+            out.stats["preprocess_detector_ms"] = 0.0
+            out.stats["preprocess_decoder_ms"] = pre_ms
             t_det = time.perf_counter()
             out.decodes = self.decoder.decode(dec_img, rois=None, context=context)
-            out.stats["detect_ms"] = round((time.perf_counter() - t_det) * 1000, 2)
+            zxing_ms = round((time.perf_counter() - t_det) * 1000, 2)
+            out.stats["yolo_detect_ms"] = 0.0
+            out.stats["zxing_detect_ms"] = zxing_ms
+            out.stats["detect_ms"] = zxing_ms
         elif mode == "detect_decode":
-            t_pre = time.perf_counter()
+            t_pre_det = time.perf_counter()
             det_img = run_detector_preprocess(image, self.config.preprocess_detector)
+            pre_det_ms = round((time.perf_counter() - t_pre_det) * 1000, 2)
+            t_yolo = time.perf_counter()
             dets = self.detector.detect(det_img, context)
+            yolo_ms = round((time.perf_counter() - t_yolo) * 1000, 2)
             out.detections = dets
-            out.stats["preprocess_ms"] = round((time.perf_counter() - t_pre) * 1000, 2)
-            t_det = time.perf_counter()
+            t_pre_dec = time.perf_counter()
             dec_img = run_decoder_preprocess(image, self.config.preprocess_decoder)
+            pre_dec_ms = round((time.perf_counter() - t_pre_dec) * 1000, 2)
+            t_zxing = time.perf_counter()
             out.decodes = self.decoder.decode(dec_img, rois=dets, context=context)
-            out.stats["detect_ms"] = round((time.perf_counter() - t_det) * 1000, 2)
+            zxing_ms = round((time.perf_counter() - t_zxing) * 1000, 2)
+            out.stats["preprocess_ms"] = round(pre_det_ms + pre_dec_ms, 2)
+            out.stats["preprocess_detector_ms"] = pre_det_ms
+            out.stats["preprocess_decoder_ms"] = pre_dec_ms
+            out.stats["yolo_detect_ms"] = yolo_ms
+            out.stats["zxing_detect_ms"] = zxing_ms
+            out.stats["detect_ms"] = round(yolo_ms + zxing_ms, 2)
         else:
             raise ValueError(f"不支持的 mode: {mode}")
 
