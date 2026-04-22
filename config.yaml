@@ -1,14 +1,15 @@
 # ===================执行顺序 1/8：运行模式===================
-mode: detect_only # 可选: detect_only | decode_only | detect_decode（默认）
+mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认）
 
 # ===================执行顺序 1.5/8：摄像头入口===================
 camera:
-  enabled: true # 是否启用摄像头流模式；true 时忽略 input.source，默认: false
+  enabled: false # 是否启用摄像头流模式；true 时忽略 input.source，默认: false
   config_path: camera_config.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera_config.yaml
 
 # ===================执行顺序 2/8：输入===================
 input:
-  source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
+  # source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
+  source: test.jpg
 
 # ===================执行顺序 3/8：全局运行行为===================
 runtime:
@@ -75,6 +76,9 @@ decoder:
   params:
     timeout: 0.2 # 单次解码超时（秒）；值越小速度快但可能漏检，默认由解码器实现决定
     symbols: null # 限制解码类型列表（例如 [QRCODE, DATA_MATRIX]）；null 表示不限制
+
+    multi_scale: true # 是否开启多尺度解码（图片放大或缩小后再尝试解码），默认: false
+    scales: [0.5, 1.0, 1.5] # 多尺度解码的比例列表（multi_scale=true 时生效），默认: [0.5, 1.0, 1.5]
 
 # ===================执行顺序 7.5/8：detect+decode 组合策略===================
 pipeline:
