@@ -9,7 +9,7 @@ camera:
 # ===================执行顺序 2/8：输入===================
 input:
   # source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
-  source: test.jpg
+  source: test1.jpg
 
 # ===================执行顺序 3/8：全局运行行为===================
 runtime:
@@ -56,7 +56,7 @@ detector:
 # - 想只调某一个步骤时，把对应项改为具体值即可，其他保持 null
 # - enabled=false 时会直接跳过 decoder 前预处理链
 preprocess_decoder:
-  enabled: false # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
+  enabled: true # 是否启用 decoder 前预处理链；false 时此段全部跳过，默认: true
 
   grayscale: null # 是否转灰度；true/false 明确控制，null=使用默认值(false)，默认: null
 
