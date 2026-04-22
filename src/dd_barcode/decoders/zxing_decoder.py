@@ -1,7 +1,7 @@
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from yolozxing_modular.core.entities import DecodeResult, Detection
+from dd_barcode.core.entities import DecodeResult, Detection
 
 
 class ZxingDecoder:

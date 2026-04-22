@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from yolozxing_modular.core.entities import DecodeResult
+from dd_barcode.core.entities import DecodeResult
 
 
 class Visualizer:

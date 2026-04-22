@@ -1,7 +1,7 @@
 
 from typing import Any, Dict, List
 
-from yolozxing_modular.core.entities import Detection
+from dd_barcode.core.entities import Detection
 
 
 class YoloDetector:

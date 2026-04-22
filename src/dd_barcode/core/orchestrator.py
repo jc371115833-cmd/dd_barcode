@@ -2,8 +2,8 @@
 import time
 from typing import Any, Dict
 
-from yolozxing_modular.config.schema import AppConfig
-from yolozxing_modular.preprocess import run_decoder_preprocess, run_detector_preprocess
+from dd_barcode.config.schema import AppConfig
+from dd_barcode.preprocess import run_decoder_preprocess, run_detector_preprocess
 
 from .entities import RunOutput
 from .registry import decoder_registry, detector_registry

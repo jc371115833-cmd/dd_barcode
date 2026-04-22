@@ -9,13 +9,13 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from yolozxing_modular.config.loader import load_camera_config, load_config
-from yolozxing_modular.config.schema import AppConfig, CameraConfig
-from yolozxing_modular.core.orchestrator import Orchestrator
-from yolozxing_modular.core.registry import decoder_registry, detector_registry
-from yolozxing_modular.decoders.zxing_decoder import ZxingDecoder
-from yolozxing_modular.detectors.yolo_detector import YoloDetector
-from yolozxing_modular.output import SummaryReporter, Visualizer
+from dd_barcode.config.loader import load_camera_config, load_config
+from dd_barcode.config.schema import AppConfig, CameraConfig
+from dd_barcode.core.orchestrator import Orchestrator
+from dd_barcode.core.registry import decoder_registry, detector_registry
+from dd_barcode.decoders.zxing_decoder import ZxingDecoder
+from dd_barcode.detectors.yolo_detector import YoloDetector
+from dd_barcode.output import SummaryReporter, Visualizer
 
 
 def _register_builtin_plugins() -> None:

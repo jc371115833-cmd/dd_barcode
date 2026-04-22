@@ -1,4 +1,4 @@
-# YOLO-ZXing Modular
+# DD-Barcode
 
 基于模块化架构的高性能条码/二维码检测与解码框架。该项目将“检测 (Detect)”与“解码 (Decode)”解耦，支持独立的流程组合、多阶段图像预处理、实时摄像头流以及丰富的报表输出。
 
@@ -18,7 +18,7 @@
 
 ```bash
 # 切换到项目目录
-cd e:/my_workspace/yolozxing_modular
+cd e:/my_workspace/dd_barcode
 
 # 使用 uv 同步依赖（自动创建虚拟环境并安装 numpy, opencv, pyyaml, zxing-cpp, ultralytics 等）
 uv sync
@@ -41,25 +41,25 @@ uv pip install torch torchvision torchaudio --torch-backend=auto
 确保 `config.yaml` 中 `camera.enabled: false`，然后运行：
 
 ```bash
-uv run yolozxing-modular --config config.yaml
+uv run dd-barcode --config config.yaml
 ```
 
 ### 运行摄像头模式
 在 `config.yaml` 中设置 `camera.enabled: true`，并在 `camera_config.yaml` 中配置你需要的摄像头参数（帧率、保存视频等），然后运行：
 
 ```bash
-uv run yolozxing-modular --config config.yaml
+uv run dd-barcode --config config.yaml
 ```
 
 ## 📁 项目结构
 
 ```text
-yolozxing_modular/
+dd_barcode/
 ├── config.yaml            # 主配置文件（运行模式、输入源、预处理参数、检测/解码参数）
 ├── camera_config.yaml     # 摄像头专用配置（显示参数、帧率控制、视频输出）
 ├── pyproject.toml         # 项目元数据与依赖定义
 ├── README.md              # 项目文档
-└── src/yolozxing_modular/
+└── src/dd_barcode/
     ├── core/              # 核心编排逻辑、实体定义与插件注册中心
     ├── config/            # 配置模型（dataclass）与 YAML 加载器
     ├── preprocess/        # 图像处理管道（灰度、二值化、CLAHE等）
@@ -72,6 +72,6 @@ yolozxing_modular/
 ## 🛠 二次开发指南
 
 项目采用松耦合架构，核心组件均有详细的中文类型提示与文档注释：
-1. **添加新检测器**：继承 `Detector`，在 `src/yolozxing_modular/detectors/` 实现逻辑，并在 `cli.py` 中通过 `detector_registry.register` 注册。
-2. **添加新解码器**：继承 `Decoder`，在 `src/yolozxing_modular/decoders/` 实现逻辑，通过 `decoder_registry.register` 注册。
-3. **增加预处理方法**：在 `src/yolozxing_modular/preprocess/stages.py` 中扩展对应函数，并在 `config/schema.py` 补充配置项即可。
+1. **添加新检测器**：继承 `Detector`，在 `src/dd_barcode/detectors/` 实现逻辑，并在 `cli.py` 中通过 `detector_registry.register` 注册。
+2. **添加新解码器**：继承 `Decoder`，在 `src/dd_barcode/decoders/` 实现逻辑，通过 `decoder_registry.register` 注册。
+3. **增加预处理方法**：在 `src/dd_barcode/preprocess/stages.py` 中扩展对应函数，并在 `config/schema.py` 补充配置项即可。

@@ -1,5 +1,5 @@
 [project]
-name = "yolozxing-modular"
+name = "dd-barcode"
 version = "0.1.0"
 description = "基于模块化架构的 YOLO+ZXing 高性能条码/二维码检测与解码框架"
 readme = "README.md"
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-yolozxing-modular = "yolozxing_modular:main"
+dd-barcode = "dd_barcode.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.7,<0.12.0"]
