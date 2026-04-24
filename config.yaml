@@ -3,12 +3,12 @@ mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认
 
 # ===================执行顺序 1.5/8：摄像头入口===================
 camera:
-  enabled: true # 是否启用摄像头流模式；true 时忽略 input.source，默认: false
+  enabled: false # 是否启用摄像头流模式；true 时忽略 input.source，默认: false
   config_path: camera_config.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera_config.yaml
 
 # ===================执行顺序 2/8：输入===================
 input:
-  source: C:\\Users\\ROG\\Desktop\\二维码数据集\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
+  source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
   # source: test1.jpg
 
 # ===================执行顺序 3/8：全局运行行为===================
@@ -47,7 +47,7 @@ detector:
   params:
     weights: models/yolo26/yolo26n/weights/best.pt # YOLO 权重文件路径（name=yolo 时常用）
     conf_thres: 0.25 # YOLO 置信度阈值；越高误检越少、漏检可能更多（name=yolo 时常用）
-    device: "0" # 推理设备；可选 "cpu", "0", "0,1" 等；如果不填或 null，将自动选择
+    device: "cpu" # 推理设备；可选 "cpu", "0", "0,1" 等；如果不填或 null，将自动选择
     half: false # 是否开启半精度推理 (FP16) 提升 GPU 速度
     imgsz: 640 # 推理时图像缩放大小，根据训练模型设置
 

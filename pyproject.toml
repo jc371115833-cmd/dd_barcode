@@ -13,20 +13,20 @@ dependencies = [
     "opencv-python>=4.10.0.0",
     "zxing-cpp>=2.2.0",
     "ultralytics>=8.4.40",
-    "torch==2.6.0+cu124",
-    "torchvision==0.21.0+cu124",
+    "torch==2.6.0+cpu",
+    "torchvision==0.21.0+cpu",
 ]
 
 [project.scripts]
 dd-barcode = "dd_barcode.cli:main"
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu124" }
-torchvision = { index = "pytorch-cu124" }
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
 
 [[tool.uv.index]]
-name = "pytorch-cu124"
-url = "https://download.pytorch.org/whl/cu124"
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [build-system]
