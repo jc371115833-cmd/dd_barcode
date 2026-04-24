@@ -23,11 +23,15 @@ class YoloDetector:
         conf_thres = float(self.params.get("conf_thres", 0.25))
         iou_thres = float(self.params.get("iou_thres", 0.45))
         device = self.params.get("device", None)
+        half = bool(self.params.get("half", False))
+        imgsz = self.params.get("imgsz", 640)
         
         predict_kwargs = {
             "verbose": False,
             "conf": conf_thres,
             "iou": iou_thres,
+            "half": half,
+            "imgsz": imgsz,
         }
         if device is not None:
             predict_kwargs["device"] = device
@@ -38,23 +42,23 @@ class YoloDetector:
 
         names = getattr(results[0], "names", {}) or {}
         boxes = results[0].boxes
-        if boxes is None:
+        if boxes is None or len(boxes) == 0:
             return []
 
-        raw_xyxy = boxes.xyxy.cpu().numpy() if boxes.xyxy is not None else []
-        raw_conf = boxes.conf.cpu().numpy() if boxes.conf is not None else []
-        raw_cls = boxes.cls.cpu().numpy() if boxes.cls is not None else []
+        # 使用 boxes.data 一次性将所有边界框信息从 GPU 拉取到 CPU
+        # data 格式为 [x1, y1, x2, y2, conf, cls]
+        boxes_data = boxes.data.cpu().numpy()
 
         dets: List[Detection] = []
-        for i, box in enumerate(raw_xyxy):
-            x1, y1, x2, y2 = map(int, box[:4])
+        for row in boxes_data:
+            x1, y1, x2, y2 = map(int, row[:4])
             w = max(0, x2 - x1)
             h = max(0, y2 - y1)
             if w <= 0 or h <= 0:
                 continue
 
-            conf = float(raw_conf[i]) if i < len(raw_conf) else 0.0
-            cls_id = int(raw_cls[i]) if i < len(raw_cls) else -1
+            conf = float(row[4])
+            cls_id = int(row[5])
             cls_name = names.get(cls_id, str(cls_id)) if isinstance(names, dict) else str(cls_id)
             dets.append(
                 Detection(
