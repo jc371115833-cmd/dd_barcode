@@ -1,19 +1,8 @@
-# ===================执行顺序 1/8：运行模式===================
-mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认）
-
-# ===================执行顺序 1.5/8：摄像头入口===================
-camera:
-  enabled: false # 是否启用摄像头流模式；true 时忽略 input.source，默认: false
-  config_path: camera_config.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera_config.yaml
-
-# ===================执行顺序 2/8：输入===================
-input:
-  source: C:\\Users\\jjc37\\Desktop\\最终数据集\\merged_code10532_single\\val\\images # 输入源（图片路径 / 文件夹路径 / camera），默认: test.jpg
-  # source: test1.jpg
-
-# ===================执行顺序 3/8：全局运行行为===================
-runtime:
-  verbose: true # 是否打印详细日志，默认: true（建议调试时开启）
+# ===================执行顺序 1/8：任务配置===================
+task:
+  mode: detect_only # 可选: detect_only | decode_only | detect_decode（默认）
+  source: test1.jpg # 输入源（图片路径 / 文件夹路径 / 填 0 表示使用摄像头），默认: test.jpg
+  camera_config_path: camera.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera.yaml
 
 # ===================执行顺序 4/8：Detector 前预处理===================
 # 说明：detect_only / detect_decode 会执行；decode_only 不执行

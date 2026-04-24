@@ -2,28 +2,15 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+class BaseConfig(BaseModel):   # 基础配置类
+    model_config = ConfigDict(extra="forbid")   # 禁止额外字段
+    
+class TaskConfig(BaseConfig):
+    mode: Literal["detect_only", "decode_only", "detect_decode"] = "detect_decode"  # 只允许这三个值
+    source: str = "test.jpg"
+    camera_config_path: str = "camera.yaml"
 
-class CameraSwitchConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    enabled: bool = False
-    config_path: str = "camera_config.yaml"
-
-
-class InputConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    source: str
-
-
-class RuntimeConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    verbose: bool = True
-
-
-class DetectorPreprocessConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class DetectorPreprocessConfig(BaseConfig):
 
     grayscale: Optional[bool] = False
     enhance_contrast: Optional[bool] = False
@@ -39,11 +26,20 @@ class DetectorPreprocessConfig(BaseModel):
     morphology_kernel_size: Optional[int] = 3
     deskew: Optional[bool] = False
 
+class DetectorConfig(BaseConfig):
 
-class DecoderPreprocessConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    name: str = "yolo"
+    params: Dict[str, Any] = Field(default_factory=dict)
 
-    enabled: bool = True
+class PipelineConfig(BaseConfig):
+
+    use_class_prior: bool = False
+    prior_min_conf: float = 0.0
+    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)
+
+class DecoderPreprocessConfig(BaseConfig):
+
+    enabled: bool = False
     grayscale: Optional[bool] = None
     enhance_contrast: Optional[bool] = None
     clahe_clip_limit: Optional[float] = None
@@ -59,31 +55,15 @@ class DecoderPreprocessConfig(BaseModel):
     deskew: Optional[bool] = None
 
 
-class DetectorConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    name: str = "yolo"
-    params: Dict[str, Any] = Field(default_factory=dict)
-
-
-class DecoderConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class DecoderConfig(BaseConfig):
 
     name: str = "zxing"
     params: Dict[str, Any] = Field(default_factory=dict)
 
 
-class PipelineConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class OutputConfig(BaseConfig):
 
-    use_class_prior: bool = False
-    prior_min_conf: float = 0.0
-    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)
-
-
-class OutputConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+    verbose: bool = True
     save: bool = False
     save_dir: Optional[str] = None
     show: bool = False
@@ -92,9 +72,12 @@ class OutputConfig(BaseModel):
     save_preprocess_steps: bool = False
 
 
-class CameraDisplayConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class CameraConfig(BaseConfig):
 
+    camera_index: int = 0
+    target_fps: Optional[float] = 30.0
+    max_frames: Optional[int] = None
+    
     show_window: bool = True
     window_title: str = "YOLOZXing Modular Camera"
     quit_key: str = "q"
@@ -102,46 +85,19 @@ class CameraDisplayConfig(BaseModel):
     show_fps: bool = True
     show_mode: bool = True
     show_frame_index: bool = True
-
-
-class CameraOutputConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
+    
     save_video: bool = True
     video_name: Optional[str] = None
     video_codec: str = "mp4v"
     video_fps: Optional[float] = None
     save_frames: bool = False
+    
+class AppConfig(BaseConfig):
 
-
-class CameraConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    camera_index: int = 0
-    target_fps: Optional[float] = 30.0
-    max_frames: Optional[int] = None
-    display: CameraDisplayConfig = Field(default_factory=CameraDisplayConfig)
-    output: CameraOutputConfig = Field(default_factory=CameraOutputConfig)
-
-
-class AppConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    mode: Literal["detect_only", "decode_only", "detect_decode"] = "detect_decode"
-    camera: CameraSwitchConfig = Field(default_factory=CameraSwitchConfig)
-    input: InputConfig = Field(default_factory=lambda: InputConfig(source="test.jpg"))
-    runtime: RuntimeConfig = Field(default_factory=RuntimeConfig)
+    task: TaskConfig = Field(default_factory=TaskConfig)
     preprocess_detector: DetectorPreprocessConfig = Field(default_factory=DetectorPreprocessConfig)
     detector: DetectorConfig = Field(default_factory=DetectorConfig)
+    pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     preprocess_decoder: DecoderPreprocessConfig = Field(default_factory=DecoderPreprocessConfig)
     decoder: DecoderConfig = Field(default_factory=DecoderConfig)
-    pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
-
-    @field_validator("mode", mode="before")
-    @classmethod
-    def _validate_mode(cls, v: Any) -> str:
-        valid_modes = {"detect_only", "decode_only", "detect_decode"}
-        if v not in valid_modes:
-            raise ValueError(f"mode 必须是以下值之一: {valid_modes}，实际值: {v}")
-        return v

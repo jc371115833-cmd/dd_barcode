@@ -1,7 +1,7 @@
 import time
 from typing import Any, Dict
 
-from dd_barcode.config.schema import AppConfig
+from dd_barcode.config import AppConfig
 from dd_barcode.preprocess import run_decoder_preprocess, run_detector_preprocess
 
 from .entities import RunOutput
@@ -39,7 +39,7 @@ class Orchestrator:
             RunOutput: 最终的检测和解码结果
         """
         # 获取当前的工作模式
-        mode = self.config.mode
+        mode = self.config.task.mode
         
         # 准备一个上下文信息，传给后面的工人（检测器、解码器）用
         context: Dict[str, Any] = {

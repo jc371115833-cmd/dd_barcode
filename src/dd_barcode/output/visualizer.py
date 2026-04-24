@@ -13,9 +13,9 @@ class Visualizer:
     def __init__(self, draw_text: bool = True, save_dir: Optional[str] = None) -> None:
         self.draw_text = draw_text
         self.save_dir = save_dir
-        self.draw_color_dm = (255, 0, 0)
-        self.draw_color_qr = (0, 0, 255)
-        self.draw_color_other = (0, 255, 0)
+        self.draw_color_dm = (255, 0, 0)    # 红色
+        self.draw_color_qr = (0, 0, 255)    # 蓝色
+        self.draw_color_other = (0, 255, 0)  # 绿色
 
     def draw(self, image: np.ndarray, items: List[DecodeResult]) -> np.ndarray:
         display_img = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if len(image.shape) == 2 else image.copy()
@@ -54,6 +54,10 @@ class Visualizer:
         return display_img
 
     def get_save_dir(self) -> str:
+        """
+        获取保存目录。
+        如果指定了 save_dir，就使用它；否则，就创建一个默认的目录（runs/predict1、runs/predict2 等）。
+        """
         if self.save_dir:
             target_dir = self.save_dir
             os.makedirs(os.path.join(target_dir, "visualization"), exist_ok=True)

@@ -9,12 +9,11 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 
-from dd_barcode.config.loader import load_camera_config, load_config
-from dd_barcode.config.schema import AppConfig, CameraConfig
-from dd_barcode.core.orchestrator import Orchestrator
-from dd_barcode.core.registry import decoder_registry, detector_registry
-from dd_barcode.decoders.zxing_decoder import ZxingDecoder
-from dd_barcode.detectors.yolo_detector import YoloDetector
+from dd_barcode.config import AppConfig, CameraConfig, load_camera_config, load_config
+from dd_barcode.core import Orchestrator
+from dd_barcode.core import decoder_registry, detector_registry
+from dd_barcode.decoders import ZxingDecoder
+from dd_barcode.detectors import YoloDetector
 from dd_barcode.output import SummaryReporter, Visualizer
 
 
@@ -108,14 +107,14 @@ def _draw_camera_overlay(
     frame_idx: int,
     fps: float,
 ) -> np.ndarray:
-    if not camera_cfg.display.show_overlay:
+    if not camera_cfg.show_overlay:
         return vis_img
     lines: List[str] = []
-    if camera_cfg.display.show_mode:
+    if camera_cfg.show_mode:
         lines.append(f"Mode: {mode_name}")
-    if camera_cfg.display.show_fps:
+    if camera_cfg.show_fps:
         lines.append(f"FPS: {fps:.2f}")
-    if camera_cfg.display.show_frame_index:
+    if camera_cfg.show_frame_index:
         lines.append(f"Frame: {frame_idx}")
     if not lines:
         return vis_img
@@ -139,13 +138,13 @@ def _write_summary(
 ) -> None:
     if not (cfg.output.save and cfg.output.save_csv and cfg.output.save_summary and target_dir):
         return
-    if cfg.mode == "detect_only":
+    if cfg.task.mode == "detect_only":
         summary.write_detect_only_summary_from_yolo_csv(
             target_dir=target_dir,
             source=source,
             save=cfg.output.save,
             show=show_value,
-            verbose=cfg.runtime.verbose,
+            verbose=cfg.output.verbose,
             total_input_images=total_input_images,
         )
     else:
@@ -154,7 +153,7 @@ def _write_summary(
             source=source,
             save=cfg.output.save,
             show=show_value,
-            verbose=cfg.runtime.verbose,
+            verbose=cfg.output.verbose,
         )
 
 
@@ -164,9 +163,9 @@ def _run_image_mode(
     visualizer: Visualizer,
     summary: SummaryReporter,
 ) -> Dict[str, Any]:
-    files = _iter_image_files(cfg.input.source)
+    files = _iter_image_files(cfg.task.source)
     if not files:
-        raise FileNotFoundError(f"未找到可处理输入: {cfg.input.source}")
+        raise FileNotFoundError(f"未找到可处理输入: {cfg.task.source}")
     target_dir = visualizer.get_save_dir() if cfg.output.save else None
     all_decode_count = 0
     all_detect_count = 0
@@ -196,35 +195,35 @@ def _run_image_mode(
         decode_success = any(bool(r.get("data")) for r in rows)
         detect_text = "N/A"
         decode_text = "N/A"
-        if cfg.mode in {"detect_only", "detect_decode"}:
+        if cfg.task.mode in {"detect_only", "detect_decode"}:
             detect_text = "成功" if detect_success else "失败"
-        if cfg.mode in {"decode_only", "detect_decode"}:
+        if cfg.task.mode in {"decode_only", "detect_decode"}:
             decode_text = "成功" if decode_success else "失败"
-        if cfg.runtime.verbose:
+        if cfg.output.verbose:
             print(
                 f"[{idx}/{total_files}] {Path(fp).name} | 定位: {detect_text} | 解码: {decode_text}"
             )
 
         vis_img = img.copy()
-        if cfg.mode in {"detect_only", "detect_decode"} and yolo_dets:
+        if cfg.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
             vis_img = visualizer.draw_yolo_detections(vis_img, yolo_dets)
-        if cfg.mode in {"decode_only", "detect_decode"}:
+        if cfg.task.mode in {"decode_only", "detect_decode"}:
             vis_img = visualizer.draw(vis_img, out.decodes)
         if cfg.output.show:
             cv2.imshow("Barcode Result", vis_img)
             cv2.waitKey(1)
         if cfg.output.save and target_dir:
             visualizer.save_image(vis_img, fp, target_dir)
-            if cfg.output.save_csv and cfg.mode in {"decode_only", "detect_decode"}:
+            if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                 visualizer.save_csv(rows, fp, target_dir)
-            if cfg.output.save_csv and cfg.mode in {"detect_only", "detect_decode"}:
+            if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
                 visualizer.save_yolo_csv(yolo_dets, fp, target_dir, time_stats=stats)
 
     if cfg.output.show:
         cv2.destroyAllWindows()
-    _write_summary(cfg=cfg, summary=summary, target_dir=target_dir, source=cfg.input.source, show_value=cfg.output.show)
+    _write_summary(cfg=cfg, summary=summary, target_dir=target_dir, source=cfg.task.source, show_value=cfg.output.show)
     return {
-        "mode": cfg.mode,
+        "mode": cfg.task.mode,
         "images": len(files),
         "detections": all_detect_count,
         "decodes": all_decode_count,
@@ -240,28 +239,51 @@ def _run_camera_mode(
     visualizer: Visualizer,
     summary: SummaryReporter,
 ) -> Dict[str, Any]:
+    """
+    处理摄像头实时流模式的核心函数。
+    
+    工作流程：
+    1. 初始化并打开 OpenCV 摄像头，设置目标帧率。
+    2. 进入无限循环读取每一帧画面。
+    3. 调用 orchestrator 对每一帧进行检测和解码。
+    4. 将识别结果（检测框、文本等）绘制到画面上。
+    5. 处理显示逻辑（弹窗、FPS显示）以及输出保存逻辑（存为视频或逐帧图片）。
+    6. 结束时释放资源并输出统计报告。
+    
+    Args:
+        cfg: 全局主配置 (包含运行模式、预处理参数等)
+        camera_cfg: 摄像头专用配置 (包含摄像头ID、帧率、显示/保存控制)
+        orchestrator: 核心调度器，负责执行检测与解码流水线
+        visualizer: 负责将结果绘制到图像上的可视化工具
+        summary: 负责统计和生成最终运行报告的工具
+        
+    Returns:
+        包含本次运行统计数据的字典 (模式、处理帧数、成功次数等)
+    """
     cap = cv2.VideoCapture(int(camera_cfg.camera_index))
+
     if not cap.isOpened():
         raise RuntimeError(f"无法打开摄像头: {camera_cfg.camera_index}")
-    if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0:
+    if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0:  # 设置目标帧率
         cap.set(cv2.CAP_PROP_FPS, float(camera_cfg.target_fps))
 
-    target_dir = visualizer.get_save_dir() if cfg.output.save else None
-    frame_idx = 0
-    all_detect_count = 0
-    all_decode_count = 0
-    quit_ord = ord((camera_cfg.display.quit_key or "q")[0])
-    frame_interval = (
+    target_dir = visualizer.get_save_dir() if cfg.output.save else None # 保存目录
+    frame_idx = 0   # 当前帧索引
+    all_detect_count = 0    # 所有检测到的条码数量
+    all_decode_count = 0    # 所有解码到的条码数量
+    quit_ord = ord((camera_cfg.quit_key or "q")[0]) # 退出键,只支持第一个字符
+
+    frame_interval = (  # 目标帧率间隔
         (1.0 / float(camera_cfg.target_fps))
         if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
         else 0.0
     )
     next_frame_ts = time.perf_counter()
     shown_fps = 0.0
-    fps_ema = None
-    last_fps_tick = time.perf_counter()
+    fps_ema = None 
+    last_fps_tick = time.perf_counter()  
     video_writer: Optional[cv2.VideoWriter] = None
-    show_window = bool(camera_cfg.display.show_window)
+    show_window = bool(camera_cfg.show_window)
 
     try:
         while True:
@@ -291,49 +313,49 @@ def _run_camera_mode(
             all_decode_count += len([r for r in rows if r.get("data")])
 
             vis_img = frame.copy()
-            if cfg.mode in {"detect_only", "detect_decode"} and yolo_dets:
+            if cfg.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
                 vis_img = visualizer.draw_yolo_detections(vis_img, yolo_dets)
-            if cfg.mode in {"decode_only", "detect_decode"}:
+            if cfg.task.mode in {"decode_only", "detect_decode"}:
                 vis_img = visualizer.draw(vis_img, out.decodes)
             shown_fps, fps_ema, last_fps_tick = _update_fps_counter(shown_fps, fps_ema, last_fps_tick)
             vis_img = _draw_camera_overlay(
                 vis_img=vis_img,
                 camera_cfg=camera_cfg,
-                mode_name=cfg.mode,
+                mode_name=cfg.task.mode,
                 frame_idx=frame_idx,
                 fps=shown_fps,
             )
 
             if show_window:
-                cv2.imshow(camera_cfg.display.window_title, vis_img)
+                cv2.imshow(camera_cfg.window_title, vis_img)
                 if cv2.waitKey(1) & 0xFF == quit_ord:
                     break
 
             if cfg.output.save and target_dir:
-                if camera_cfg.output.save_video:
+                if camera_cfg.save_video:
                     if video_writer is None:
-                        default_video_name = f"camera_{camera_cfg.camera_index}_{cfg.mode}.mp4"
-                        video_name = camera_cfg.output.video_name or default_video_name
+                        default_video_name = f"camera_{camera_cfg.camera_index}_{cfg.task.mode}.mp4"
+                        video_name = camera_cfg.video_name or default_video_name
                         video_path = os.path.join(target_dir, video_name)
                         write_fps = (
-                            float(camera_cfg.output.video_fps)
-                            if camera_cfg.output.video_fps and float(camera_cfg.output.video_fps) > 0
+                            float(camera_cfg.video_fps)
+                            if camera_cfg.video_fps and float(camera_cfg.video_fps) > 0
                             else float(camera_cfg.target_fps or 20.0)
                         )
                         video_writer = _build_video_writer(
                             video_path=video_path,
                             frame_shape=vis_img.shape,
                             fps=write_fps,
-                            codec=camera_cfg.output.video_codec,
+                            codec=camera_cfg.video_codec,
                         )
                     if video_writer is not None:
                         video_writer.write(vis_img)
-                elif camera_cfg.output.save_frames:
+                elif camera_cfg.save_frames:
                     visualizer.save_image(vis_img, frame_name, target_dir)
 
-                if cfg.output.save_csv and cfg.mode in {"decode_only", "detect_decode"}:
+                if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                     visualizer.save_csv(rows, frame_name, target_dir)
-                if cfg.output.save_csv and cfg.mode in {"detect_only", "detect_decode"}:
+                if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
                     visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=stats)
 
             if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
@@ -354,7 +376,7 @@ def _run_camera_mode(
         total_input_images=frame_idx,
     )
     return {
-        "mode": cfg.mode,
+        "mode": cfg.task.mode,
         "images": frame_idx,
         "detections": all_detect_count,
         "decodes": all_decode_count,
@@ -369,17 +391,20 @@ def main() -> None:
     项目命令行主入口点。
     负责解析命令行参数、加载配置文件、初始化注册表、并根据配置分发至对应的执行模式 (图片/文件夹或摄像头)。
     """
-    parser = argparse.ArgumentParser(description="modular detect/decode pipeline")
-    parser.add_argument("--config", type=str, default="config.yaml", help="配置文件路径")
-    args = parser.parse_args()
+    default_config_path = str(Path(__file__).parent / "config/default_configs/config.yaml") # 获取默认配置文件的绝对路径
+    parser = argparse.ArgumentParser()  # 创建命令行参数解析器，用于解析命令行参数
+    parser.add_argument("--config", type=str, default=default_config_path, help="配置文件路径")
+    args = parser.parse_args()  # 解析命令行参数
 
-    _register_builtin_plugins()
-    cfg = load_config(args.config)
+    _register_builtin_plugins() # 注册内置插件，包括检测器、解码器
+    
+    cfg = load_config(args.config)  # 加载配置文件
     orchestrator = Orchestrator(cfg)
     visualizer = Visualizer(draw_text=True, save_dir=cfg.output.save_dir)
     summary = SummaryReporter()
-    if cfg.camera.enabled:
-        camera_cfg = load_camera_config(cfg.camera.config_path)
+
+    if cfg.task.source == "camera":
+        camera_cfg = load_camera_config(cfg.task.camera_config_path)
         run_stats = _run_camera_mode(cfg, camera_cfg, orchestrator, visualizer, summary)
     else:
         run_stats = _run_image_mode(cfg, orchestrator, visualizer, summary)
@@ -391,3 +416,6 @@ def main() -> None:
             indent=2,
         )
     )
+
+if __name__ == "__main__":
+    main()

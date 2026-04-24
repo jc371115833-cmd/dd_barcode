@@ -8,7 +8,7 @@ class SummaryReporter:
     _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
     @staticmethod
-    def _to_float(v: Any) -> float:
+    def _to_float(v: Any) -> float: # 安全转换为浮点数，避免 ValueError
         try:
             return float(v)
         except (TypeError, ValueError):
