@@ -273,38 +273,50 @@ def _run_camera_mode(
     all_decode_count = 0    # 所有解码到的条码数量
     quit_ord = ord((camera_cfg.quit_key or "q")[0]) # 退出键,只支持第一个字符
 
-    frame_interval = (  # 目标帧率间隔
+    frame_interval = (  # 计算目标帧率的间隔时间 (例如 30fps 就是 0.033秒/帧)
         (1.0 / float(camera_cfg.target_fps))
         if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
         else 0.0
     )
-    next_frame_ts = time.perf_counter()
-    shown_fps = 0.0
-    fps_ema = None 
-    last_fps_tick = time.perf_counter()  
+    next_frame_ts = time.perf_counter() # 记录下一帧应该在什么时候处理
+    shown_fps = 0.0  # 显示的 FPS 值
+    fps_ema = None # 滑动平均值，用于平滑显示的 FPS
+    last_fps_tick = time.perf_counter()  # 上次更新 FPS 时间
     video_writer: Optional[cv2.VideoWriter] = None
-    show_window = bool(camera_cfg.show_window)
+    show_window = bool(camera_cfg.show_window)  # 是否显示弹窗
 
     try:
         while True:
+            # ---------------------------------------------------------
+            # 1. 帧率控制 (限速)
+            # 如果处理太快，就强行 sleep 一会儿，保证不会跑满 CPU
+            # ---------------------------------------------------------
             if frame_interval > 0:
                 now = time.perf_counter()
                 if now < next_frame_ts:
                     time.sleep(next_frame_ts - now)
                 next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
 
+            # ---------------------------------------------------------
+            # 2. 读取画面
+            # ---------------------------------------------------------
             ok, frame = cap.read()
             if not ok:
-                break
+                break # 如果读不到画面了 (比如视频播完了或者摄像头断开了)，就退出循环
             frame_idx += 1
             frame_name = f"camera_{camera_cfg.camera_index}_frame_{frame_idx:06d}.jpg"
 
-            save_ctx = {
+            # ---------------------------------------------------------
+            # 3. 核心业务：交给 Orchestrator 进行检测与解码
+            # ---------------------------------------------------------
+            save_ctx = {    # 保存上下文，包含是否保存预处理步骤、目标目录、文件名
                 "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
                 "target_dir": target_dir,
                 "file_name": frame_name
             }
             out = orchestrator.run(image=frame, save_ctx=save_ctx)
+            
+            # 统计并整理本帧的数据
             stats = dict(out.stats)
             stats["read_img_ms"] = 0.0
             rows = _to_row_items(out.decodes, stats)
@@ -312,13 +324,17 @@ def _run_camera_mode(
             all_detect_count += len(yolo_dets)
             all_decode_count += len([r for r in rows if r.get("data")])
 
+            # ---------------------------------------------------------
+            # 4. 画面可视化 (画框、画字、写 FPS)
+            # ---------------------------------------------------------
             vis_img = frame.copy()
             if cfg.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
-                vis_img = visualizer.draw_yolo_detections(vis_img, yolo_dets)
+                vis_img = visualizer.draw_yolo_detections(vis_img, yolo_dets) # 画检测框
             if cfg.task.mode in {"decode_only", "detect_decode"}:
-                vis_img = visualizer.draw(vis_img, out.decodes)
+                vis_img = visualizer.draw(vis_img, out.decodes) # 把解码出来的文字写在画面上
+                
             shown_fps, fps_ema, last_fps_tick = _update_fps_counter(shown_fps, fps_ema, last_fps_tick)
-            vis_img = _draw_camera_overlay(
+            vis_img = _draw_camera_overlay( # 在左上角画上当前的 Mode、FPS 等状态信息
                 vis_img=vis_img,
                 camera_cfg=camera_cfg,
                 mode_name=cfg.task.mode,
@@ -326,14 +342,21 @@ def _run_camera_mode(
                 fps=shown_fps,
             )
 
+            # ---------------------------------------------------------
+            # 5. 弹窗显示画面并监听退出按键
+            # ---------------------------------------------------------
             if show_window:
                 cv2.imshow(camera_cfg.window_title, vis_img)
-                if cv2.waitKey(1) & 0xFF == quit_ord:
+                if cv2.waitKey(1) & 0xFF == quit_ord: # 如果用户按下了 q 键
                     break
 
+            # ---------------------------------------------------------
+            # 6. 数据保存 (存视频/存图片/存CSV)
+            # ---------------------------------------------------------
             if cfg.output.save and target_dir:
+                # 6.1 存视频
                 if camera_cfg.save_video:
-                    if video_writer is None:
+                    if video_writer is None: # 第一次进来的时候，初始化录像机
                         default_video_name = f"camera_{camera_cfg.camera_index}_{cfg.task.mode}.mp4"
                         video_name = camera_cfg.video_name or default_video_name
                         video_path = os.path.join(target_dir, video_name)
@@ -349,18 +372,26 @@ def _run_camera_mode(
                             codec=camera_cfg.video_codec,
                         )
                     if video_writer is not None:
-                        video_writer.write(vis_img)
+                        video_writer.write(vis_img) # 把这一帧写入视频文件
+                # 6.2 存逐帧图片
                 elif camera_cfg.save_frames:
                     visualizer.save_image(vis_img, frame_name, target_dir)
 
+                # 6.3 存 CSV 表格
                 if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                     visualizer.save_csv(rows, frame_name, target_dir)
                 if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
                     visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=stats)
 
+            # ---------------------------------------------------------
+            # 7. 达到最大帧数限制时自动退出
+            # ---------------------------------------------------------
             if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
                 break
     finally:
+        # ---------------------------------------------------------
+        # 8. 收尾工作：释放所有的硬件资源
+        # ---------------------------------------------------------
         cap.release()
         if video_writer is not None:
             video_writer.release()

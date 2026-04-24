@@ -1,8 +1,8 @@
 # ===================执行顺序 1/8：任务配置===================
 task:
   mode: detect_only # 可选: detect_only | decode_only | detect_decode（默认）
-  source: test1.jpg # 输入源（图片路径 / 文件夹路径 / 填 0 表示使用摄像头），默认: test.jpg
-  camera_config_path: camera.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera.yaml
+  source: camera # 输入源（图片路径 / 文件夹路径 / 填 0 表示使用摄像头），默认: test.jpg
+  camera_config_path: src/dd_barcode/config/default_configs/camera.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera.yaml
 
 # ===================执行顺序 4/8：Detector 前预处理===================
 # 说明：detect_only / detect_decode 会执行；decode_only 不执行
