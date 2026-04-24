@@ -2,7 +2,7 @@ import time
 from typing import Any, Dict
 
 from dd_barcode.config import AppConfig
-from dd_barcode.preprocess import run_decoder_preprocess, run_detector_preprocess
+from dd_barcode.preprocess import run_decoder_preprocess
 
 from .entities import RunOutput
 from .registry import decoder_registry, detector_registry
@@ -44,7 +44,6 @@ class Orchestrator:
         # 准备一个上下文信息，传给后面的工人（检测器、解码器）用
         context: Dict[str, Any] = {
             "pipeline": self.config.pipeline, # 是否启用了某些特殊的流水线优化
-            "detector_preprocess": self.config.preprocess_detector, # 检测前的图片处理规则
             "decoder_preprocess": self.config.preprocess_decoder,   # 解码前的图片处理规则
             "save_ctx": save_ctx, # 保存调试图的参数
         }
@@ -57,17 +56,13 @@ class Orchestrator:
 
         # 模式1：只找位置，不读文字 (Detect Only)
         if mode == "detect_only":
-            # 1. 预处理（给图片洗个澡，调整大小或灰度等）
-            t_pre = time.perf_counter()
-            det_img = run_detector_preprocess(image, self.config.preprocess_detector, save_ctx=save_ctx)
-            pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
-            out.stats["preprocess_ms"] = pre_ms
-            out.stats["preprocess_detector_ms"] = pre_ms
+            # 1. Detector 前预处理模块已移除，这里直接记为 0
+            out.stats["preprocess_ms"] = 0.0
             out.stats["preprocess_decoder_ms"] = 0.0
             
             # 2. 交给检测器（比如 YOLO）去找条码
             t_det = time.perf_counter()
-            out.detections = self.detector.detect(det_img, context) # 找到所有的框
+            out.detections = self.detector.detect(image, context) # 找到所有的框
             yolo_ms = round((time.perf_counter() - t_det) * 1000, 2)
             
             # 3. 记录耗时
@@ -82,7 +77,6 @@ class Orchestrator:
             dec_img = run_decoder_preprocess(image, self.config.preprocess_decoder, save_ctx=save_ctx)
             pre_ms = round((time.perf_counter() - t_pre) * 1000, 2)
             out.stats["preprocess_ms"] = pre_ms
-            out.stats["preprocess_detector_ms"] = 0.0
             out.stats["preprocess_decoder_ms"] = pre_ms
             
             # 2. 交给解码器（比如 ZXing）直接全图扫描读文字
@@ -98,28 +92,21 @@ class Orchestrator:
             
         # 模式3：既找位置，又读文字 (Detect and Decode - 最常用的完整模式)
         elif mode == "detect_decode":
-            # 1. 为检测器做预处理
-            t_pre_det = time.perf_counter()
-            det_img = run_detector_preprocess(image, self.config.preprocess_detector, save_ctx=save_ctx)
-            pre_det_ms = round((time.perf_counter() - t_pre_det) * 1000, 2)
-            
-            # 2. 交给检测器找位置 (AI 找框)
+            # 1. Detector 前预处理模块已移除，直接交给检测器找位置 (AI 找框)
             t_yolo = time.perf_counter()
-            dets = self.detector.detect(det_img, context)
+            dets = self.detector.detect(image, context)
             yolo_ms = round((time.perf_counter() - t_yolo) * 1000, 2)
             out.detections = dets # 把找到的框存下来
             
-            # 3. 交给解码器读文字
+            # 2. 交给解码器读文字
             t_zxing = time.perf_counter()
             # 注意：这里把刚刚找到的框 (dets) 作为参数传给了解码器。
             # 解码器会把图片切成一个个小块，只去读这些小块里面的条码。
             out.decodes = self.decoder.decode(image, rois=dets, context=context)
             zxing_ms = round((time.perf_counter() - t_zxing) * 1000, 2)
             
-            # 4. 记录各种耗时
-            out.stats["preprocess_ms"] = pre_det_ms
-            out.stats["preprocess_detector_ms"] = pre_det_ms
-            # 这里写 0 是因为切图的预处理耗时算在 zxing 解码器里面了
+            # 3. 记录各种耗时
+            out.stats["preprocess_ms"] = 0.0
             out.stats["preprocess_decoder_ms"] = 0.0
             out.stats["yolo_detect_ms"] = yolo_ms
             out.stats["zxing_detect_ms"] = zxing_ms

@@ -10,22 +10,6 @@ class TaskConfig(BaseConfig):
     source: str = "test.jpg"
     camera_config_path: str = "camera.yaml"
 
-class DetectorPreprocessConfig(BaseConfig):
-
-    grayscale: Optional[bool] = False
-    enhance_contrast: Optional[bool] = False
-    clahe_clip_limit: Optional[float] = 2.0
-    clahe_tile_grid_size: Optional[int] = 8
-    denoise: Optional[str] = "none"
-    gaussian_kernel_size: Optional[int] = 3
-    median_kernel_size: Optional[int] = 3
-    binarize: Optional[str] = "none"
-    adaptive_block_size: Optional[int] = 31
-    adaptive_c: Optional[int] = 5
-    morphology: Optional[str] = "none"
-    morphology_kernel_size: Optional[int] = 3
-    deskew: Optional[bool] = False
-
 class DetectorConfig(BaseConfig):
 
     name: str = "yolo"
@@ -95,7 +79,6 @@ class CameraConfig(BaseConfig):
 class AppConfig(BaseConfig):
 
     task: TaskConfig = Field(default_factory=TaskConfig)
-    preprocess_detector: DetectorPreprocessConfig = Field(default_factory=DetectorPreprocessConfig)
     detector: DetectorConfig = Field(default_factory=DetectorConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     preprocess_decoder: DecoderPreprocessConfig = Field(default_factory=DecoderPreprocessConfig)

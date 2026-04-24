@@ -9,7 +9,6 @@ from .schema import (
     DecoderConfig,
     DecoderPreprocessConfig,
     DetectorConfig,
-    DetectorPreprocessConfig,
     OutputConfig,
     PipelineConfig,
     TaskConfig,
@@ -28,19 +27,17 @@ def load_config(path: str) -> AppConfig:
         AppConfig: 解析后的配置实体对象
     """
     cfg_path = Path(path)   # 变成专业的路径对象，方便操作文件。
-    data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))   # 读取数据
+    data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
 
-    task_cfg = TaskConfig.model_validate(data.get("task"))
-    output_cfg = OutputConfig.model_validate(data.get("output"))
-    detector_pre = DetectorPreprocessConfig.model_validate(data.get("preprocess_detector"))
-    decoder_pre = DecoderPreprocessConfig.model_validate(data.get("preprocess_decoder"))
-    detector_cfg = DetectorConfig.model_validate(data.get("detector"))
-    decoder_cfg = DecoderConfig.model_validate(data.get("decoder"))
-    pipeline_cfg = PipelineConfig.model_validate(data.get("pipeline"))
+    task_cfg = TaskConfig.model_validate(data.get("task") or {})
+    output_cfg = OutputConfig.model_validate(data.get("output") or {})
+    decoder_pre = DecoderPreprocessConfig.model_validate(data.get("preprocess_decoder") or {})
+    detector_cfg = DetectorConfig.model_validate(data.get("detector") or {})
+    decoder_cfg = DecoderConfig.model_validate(data.get("decoder") or {})
+    pipeline_cfg = PipelineConfig.model_validate(data.get("pipeline") or {})
 
     return AppConfig(
         task=task_cfg,
-        preprocess_detector=detector_pre,
         detector=detector_cfg,
         pipeline=pipeline_cfg,
         preprocess_decoder=decoder_pre,
@@ -51,6 +48,6 @@ def load_config(path: str) -> AppConfig:
 
 def load_camera_config(path: str) -> CameraConfig:
     cfg_path = Path(path)
-    data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+    data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
         
     return CameraConfig.model_validate(data)

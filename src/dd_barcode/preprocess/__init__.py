@@ -13,9 +13,6 @@ preprocess 包
     - 每一步处理均可独立开启/关闭，并支持保存中间步骤图用于调试
 
 对外接口:
-    run_detector_preprocess(image, cfg, save_ctx)
-        -> 执行 YOLO 检测前的预处理流水线
-
     run_decoder_preprocess(image, cfg, save_ctx)
         -> 执行 ZXing 解码前（全图或 ROI 局部）的预处理流水线
 
@@ -37,7 +34,6 @@ from .stages import (
     preprocess_grayscale,
     preprocess_morphology,
     run_decoder_preprocess,
-    run_detector_preprocess,
 )
 
 __all__ = [
@@ -47,6 +43,5 @@ __all__ = [
     "preprocess_binarize",
     "preprocess_morphology",
     "preprocess_deskew",
-    "run_detector_preprocess",
     "run_decoder_preprocess",
 ]

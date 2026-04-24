@@ -1,33 +1,12 @@
-# ===================执行顺序 1/8：任务配置===================
+# ===================执行顺序 1/6：任务配置===================
 task:
-  mode: detect_only # 可选: detect_only | decode_only | detect_decode（默认）
+  mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认）
   # source: camera # 输入源（图片路径 / 文件夹路径 / 填 0 表示使用摄像头），默认: test.jpg
-  source: test1.jpg
+  # source: test1.jpg
+  source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
   camera_config_path: src/dd_barcode/config/default_configs/camera.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera.yaml
 
-# ===================执行顺序 4/8：Detector 前预处理===================
-# 说明：detect_only / detect_decode 会执行；decode_only 不执行
-preprocess_detector:
-  grayscale: false # 是否转灰度，默认: false
-
-  enhance_contrast: false # 是否增强对比度（CLAHE），默认: false
-  clahe_clip_limit: 2.0 # CLAHE 强度（enhance_contrast=true 生效），默认: 2.0
-  clahe_tile_grid_size: 8 # CLAHE 网格大小（enhance_contrast=true 生效），默认: 8
-
-  denoise: none # 降噪策略: none | gaussian | median，默认: none
-  gaussian_kernel_size: 3 # Gaussian 核大小（denoise=gaussian 生效，建议奇数），默认: 3
-  median_kernel_size: 3 # Median 核大小（denoise=median 生效，建议奇数），默认: 3
-
-  binarize: none # 二值化: none | otsu | adaptive，默认: none
-  adaptive_block_size: 31 # 自适应阈值窗口（binarize=adaptive 生效，建议奇数），默认: 31
-  adaptive_c: 5 # 自适应阈值常量 C（binarize=adaptive 生效），默认: 5
-
-  morphology: none # 形态学: none | open | close，默认: none
-  morphology_kernel_size: 3 # 形态学核大小（morphology!=none 生效），默认: 3
-
-  deskew: false # 是否倾斜矫正，默认: false
-
-# ===================执行顺序 5/8：Detector（定位）===================
+# ===================执行顺序 2/6：Detector（定位）===================
 detector:
   # 说明：
   # - 这里只决定“怎么找框”，不负责解码内容
@@ -41,7 +20,7 @@ detector:
     half: false # 是否开启半精度推理 (FP16) 提升 GPU 速度
     imgsz: 640 # 推理时图像缩放大小，根据训练模型设置
 
-# ===================执行顺序 6/8：Decoder 前预处理===================
+# ===================执行顺序 3/6：Decoder 前预处理===================
 # 说明：
 # - decode_only / detect_decode 会执行；detect_only 不执行
 # - 这些参数主要用于“解码前”的图像增强（通常作用于整图或 ROI）
@@ -70,7 +49,7 @@ preprocess_decoder:
 
   deskew: null # 是否做倾斜矫正；true/false 明确控制，null=使用默认值(false)，默认: null
 
-# ===================执行顺序 7/8：Decoder（解码）===================
+# ===================执行顺序 4/6：Decoder（解码）===================
 decoder:
   # 说明：
   # - 这里只决定“怎么读码”，不负责找框
@@ -84,7 +63,7 @@ decoder:
     multi_scale: true # 是否开启多尺度解码（图片放大或缩小后再尝试解码），默认: false
     scales: [0.5, 1.0, 1.5] # 多尺度解码的比例列表（multi_scale=true 时生效），默认: [0.5, 1.0, 1.5]
 
-# ===================执行顺序 7.5/8：detect+decode 组合策略===================
+# ===================执行顺序 5/6：detect+decode 组合策略===================
 pipeline:
   # 说明：
   # - 这段主要在 detect_decode 模式生效
@@ -96,7 +75,7 @@ pipeline:
     dmcode: [DATA_MATRIX]
     barcode: [CODE128, CODE39, EAN13, EAN8, UPCA, UPCE, PDF417, ITF]
 
-# ===================执行顺序 8/8：输出===================
+# ===================执行顺序 6/6：输出===================
 output:
   # 说明：
   # - output 只控制结果展示与落盘，不影响识别逻辑

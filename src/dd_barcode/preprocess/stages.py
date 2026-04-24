@@ -186,27 +186,6 @@ def _run_common_pipeline(
     return out
 
 
-def run_detector_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
-    return _run_common_pipeline(
-        image=image,
-        grayscale=bool(getattr(cfg, "grayscale", False)),
-        enhance_contrast=bool(getattr(cfg, "enhance_contrast", False)),
-        clahe_clip_limit=float(getattr(cfg, "clahe_clip_limit", 2.0)),
-        clahe_tile_grid_size=int(getattr(cfg, "clahe_tile_grid_size", 8)),
-        denoise=str(getattr(cfg, "denoise", "none")),
-        gaussian_kernel_size=int(getattr(cfg, "gaussian_kernel_size", 3)),
-        median_kernel_size=int(getattr(cfg, "median_kernel_size", 3)),
-        binarize=str(getattr(cfg, "binarize", "none")),
-        adaptive_block_size=int(getattr(cfg, "adaptive_block_size", 31)),
-        adaptive_c=int(getattr(cfg, "adaptive_c", 5)),
-        morphology=str(getattr(cfg, "morphology", "none")),
-        morphology_kernel_size=int(getattr(cfg, "morphology_kernel_size", 3)),
-        deskew=bool(getattr(cfg, "deskew", False)),
-        save_ctx=save_ctx,
-        prefix="det",   # 检测步骤前缀
-    )
-
-
 def run_decoder_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
     if not bool(getattr(cfg, "enabled", True)):
         return image
