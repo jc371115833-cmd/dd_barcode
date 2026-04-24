@@ -44,55 +44,131 @@ def _imread_unicode(image_path: str) -> np.ndarray:
 
 
 def _iter_image_files(source: str) -> List[str]:
+    """
+    解析用户输入的路径，找出所有需要处理的图片文件。
+    
+    支持两种输入：
+    1. 如果输入的是一个具体的文件 (例如 test.jpg)，就只返回这一个文件。
+    2. 如果输入的是一个文件夹 (例如 my_images/)，就扫描该文件夹，
+       把里面所有的常见格式图片全部找出来，并按名字排好序返回。
+       
+    Args:
+        source: 图片路径或文件夹路径
+        
+    Returns:
+        包含所有找到的图片绝对/相对路径的列表
+    """
     p = Path(source)
     if p.is_file():
+        # 用户传的是单个文件，直接返回
         return [str(p)]
     if p.is_dir():
+        # 用户传的是文件夹，过滤出常见的图片后缀，并且按文件名排序
         exts = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
         return [str(x) for x in sorted(p.iterdir()) if x.is_file() and x.suffix.lower() in exts]
+    
+    # 既不是文件也不是文件夹，或者路径不存在，返回空列表
     return []
 
 
 def _to_row_items(decodes: List[Any], time_stats: Dict[str, float]) -> List[Dict[str, Any]]:
+    """
+    将解码结果对象（DecodeResult）转换为准备写入 CSV 的字典数据。
+    
+    为了方便后续使用 Pandas 或者 csv 库保存为表格，需要把对象拆解成平铺的字典格式。
+    
+    Args:
+        decodes: 包含多个 DecodeResult 对象的列表 (可能为空，代表没扫出码)
+        time_stats: 本次处理过程中的各项耗时统计
+        
+    Returns:
+        一个包含字典的列表，每个字典代表 CSV 中的一行。
+        如果没有解码结果，会返回一行带有耗时数据但内容为空的占位数据。
+    """
     if not decodes:
+        # 如果没有扫出任何码，也需要返回一行数据，用于记录本次运行的耗时信息
         return [{"type": "", "data": "", "rect": "", "time_stats": dict(time_stats)}]
+        
     rows: List[Dict[str, Any]] = []
     for item in decodes:
         rows.append(
             {
-                "type": item.code_type,
-                "data": item.text,
-                "rect": list(item.bbox) if item.bbox else "",
-                "time_stats": dict(time_stats),
+                "type": item.code_type,       # 条码的类型 (比如 QRCODE)
+                "data": item.text,            # 解码出的文本内容
+                "rect": list(item.bbox) if item.bbox else "", # 条码所在的坐标框
+                "time_stats": dict(time_stats), # 各个阶段的处理耗时
             }
         )
     return rows
 
 
 def _to_yolo_det_tuples(detections: List[Any]) -> List[Tuple[int, int, int, int, float, int, str]]:
+    """
+    将系统内部的 Detection 对象列表转换为画图/保存 CSV 需要的扁平化元组列表。
+    
+    因为 Detection 里的 bbox 是 (左上角x, 左上角y, 宽度, 高度) 格式 (x, y, w, h)，
+    而后续画框和计算通常需要 (左上角x, 左上角y, 右下角x, 右下角y) 格式 (x1, y1, x2, y2)。
+    
+    Args:
+        detections: 包含多个 Detection 对象的列表
+        
+    Returns:
+        一个列表，每个元素是一个元组：(x1, y1, x2, y2, 置信度, 类别ID, 类别名称)
+    """
     out: List[Tuple[int, int, int, int, float, int, str]] = []
     for d in detections:
+        # 1. 解析原始坐标
         x, y, w, h = d.bbox
+        # 2. 转换为 x1, y1, x2, y2 (左上角和右下角坐标)
         x1, y1, x2, y2 = x, y, x + w, y + h
+        # 3. 解析其他属性，并处理可能为空的情况
         conf = float(d.score or 0.0)
         cls_id = int(d.class_id) if d.class_id is not None else -1
         cls_name = str(d.class_name or "")
+        # 4. 打包成元组并添加到输出列表中
         out.append((x1, y1, x2, y2, conf, cls_id, cls_name))
     return out
 
 
 def _update_fps_counter(shown_fps: float, fps_ema: Optional[float], last_fps_tick: float) -> Tuple[float, Optional[float], float]:
+    """
+    计算并平滑实时处理的帧率 (FPS)。
+    
+    采用指数移动平均 (EMA) 算法，避免 FPS 数值跳动太快导致看不清。
+    
+    Args:
+        shown_fps: 上一次显示的 FPS 数值
+        fps_ema: 当前的 EMA 累计值
+        last_fps_tick: 上一帧处理完毕的时间戳
+        
+    Returns:
+        (当前应该显示的平滑FPS, 新的EMA累计值, 当前时间戳)
+    """
     now = time.perf_counter()
     delta = now - last_fps_tick
     if delta > 0:
-        inst = 1.0 / delta
+        inst = 1.0 / delta # 当前这一帧的瞬时 FPS
+        # 0.9 的历史权重 + 0.1 的新权重，让数值变化更平滑
         fps_ema = inst if fps_ema is None else (0.9 * fps_ema + 0.1 * inst)
         shown_fps = fps_ema
     return shown_fps, fps_ema, now
 
 
 def _build_video_writer(video_path: str, frame_shape: Tuple[int, ...], fps: float, codec: str) -> Optional[cv2.VideoWriter]:
+    """
+    初始化 OpenCV 的视频写入器。
+    
+    Args:
+        video_path: 保存视频的绝对路径
+        frame_shape: 视频画面的尺寸 (通常通过 img.shape 获取)
+        fps: 写入视频的帧率
+        codec: 视频编码格式 (如 'mp4v')
+        
+    Returns:
+        VideoWriter 实例。如果初始化失败（比如编码器不支持）则返回 None
+    """
     h, w = frame_shape[:2]
+    # 取 codec 的前四个字符作为 fourcc 码
     fourcc = cv2.VideoWriter_fourcc(*((codec or "mp4v")[:4]))
     writer = cv2.VideoWriter(video_path, fourcc, max(1.0, float(fps)), (w, h))
     if not writer.isOpened():
@@ -107,8 +183,22 @@ def _draw_camera_overlay(
     frame_idx: int,
     fps: float,
 ) -> np.ndarray:
+    """
+    在摄像头画面左上角绘制状态信息（OSD 叠加层）。
+    
+    Args:
+        vis_img: 当前要显示的画面
+        camera_cfg: 摄像头配置 (决定是否显示以及显示哪些内容)
+        mode_name: 当前的工作模式 (如 detect_decode)
+        frame_idx: 当前处理到的帧数
+        fps: 当前的实时处理帧率
+        
+    Returns:
+        绘制好文字信息的画面
+    """
     if not camera_cfg.show_overlay:
         return vis_img
+        
     lines: List[str] = []
     if camera_cfg.show_mode:
         lines.append(f"Mode: {mode_name}")
@@ -116,13 +206,17 @@ def _draw_camera_overlay(
         lines.append(f"FPS: {fps:.2f}")
     if camera_cfg.show_frame_index:
         lines.append(f"Frame: {frame_idx}")
+        
     if not lines:
         return vis_img
-    x, y = 10, 22
-    line_h = 20
+        
+    x, y = 10, 22   # 起始坐标
+    line_h = 20     # 行高
     font = cv2.FONT_HERSHEY_SIMPLEX
+    
     for i, text in enumerate(lines):
         yy = y + i * line_h
+        # 描边效果：先用粗的黑笔画底色，再用细的黄笔画内部，防止在白色背景下看不清文字
         cv2.putText(vis_img, text, (x + 1, yy + 1), font, 0.55, (0, 0, 0), 2, cv2.LINE_AA)
         cv2.putText(vis_img, text, (x, yy), font, 0.55, (0, 255, 255), 1, cv2.LINE_AA)
     return vis_img
@@ -136,8 +230,15 @@ def _write_summary(
     show_value: bool,
     total_input_images: Optional[int] = None,
 ) -> None:
+    """
+    在程序运行结束时，根据配置生成并保存最终的统计报告。
+    
+    如果是 detect_only 模式，由于没有解码结果，会专门从检测记录里去汇总。
+    否则，会基于 CSV 文件进行成功率、耗时的汇总分析。
+    """
     if not (cfg.output.save and cfg.output.save_csv and cfg.output.save_summary and target_dir):
         return
+        
     if cfg.task.mode == "detect_only":
         summary.write_detect_only_summary_from_yolo_csv(
             target_dir=target_dir,
@@ -163,7 +264,7 @@ def _run_image_mode(
     visualizer: Visualizer,
     summary: SummaryReporter,
 ) -> Dict[str, Any]:
-    files = _iter_image_files(cfg.task.source)
+    files = _iter_image_files(cfg.task.source)  # 找出所有需要处理的图片文件
     if not files:
         raise FileNotFoundError(f"未找到可处理输入: {cfg.task.source}")
     target_dir = visualizer.get_save_dir() if cfg.output.save else None
@@ -319,8 +420,8 @@ def _run_camera_mode(
             # 统计并整理本帧的数据
             stats = dict(out.stats)
             stats["read_img_ms"] = 0.0
-            rows = _to_row_items(out.decodes, stats)
-            yolo_dets = _to_yolo_det_tuples(out.detections)
+            rows = _to_row_items(out.decodes, stats)    # 转换为 CSV 行数据
+            yolo_dets = _to_yolo_det_tuples(out.detections) # 转换为画图/保存 CSV 需要的扁平化元组列表
             all_detect_count += len(yolo_dets)
             all_decode_count += len([r for r in rows if r.get("data")])
 

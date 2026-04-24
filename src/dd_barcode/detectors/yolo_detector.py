@@ -20,6 +20,16 @@ class YoloDetector:
             params: 参数字典，里面包含了模型的路径(weights)、置信度阈值(conf_thres)等配置。
         """
         self.params = params or {}
+        
+        # ---------------------------------------------------------
+        # 优化：在初始化时就提前把模型加载到内存（预热）
+        # 这样处理第一张图片的时候就不会卡顿了
+        # ---------------------------------------------------------
+        weights = str(self.params.get("weights", "")).strip()
+        device = self.params.get("device", None)
+        if weights:
+            # 如果配置了权重路径，直接调用内部助手把模型加载进缓存
+            self._get_model(weights, device)
 
     def detect(self, image: Any, context: Dict[str, Any]) -> List[Detection]:
         """
@@ -42,7 +52,7 @@ class YoloDetector:
 
         # 2. 获取其他参数（比如用 CPU 还是 GPU，置信度要多高）
         device = self.params.get("device", None)
-        model = self._get_model(weights, device) # 加载或者获取缓存的 AI 模型
+        model = self._get_model(weights, device) # 此时模型一定已经静静地躺在缓存里了，直接秒拿！
         conf_thres = float(self.params.get("conf_thres", 0.25)) # 置信度阈值：AI 有多大把握才算数（默认25%）
         iou_thres = float(self.params.get("iou_thres", 0.45))   # IOU阈值：处理重叠框的参数
         half = bool(self.params.get("half", False))             # 是否使用半精度（能加速，但可能略微影响精度）

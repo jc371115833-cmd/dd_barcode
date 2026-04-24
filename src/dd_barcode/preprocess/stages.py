@@ -203,7 +203,7 @@ def run_detector_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
         morphology_kernel_size=int(getattr(cfg, "morphology_kernel_size", 3)),
         deskew=bool(getattr(cfg, "deskew", False)),
         save_ctx=save_ctx,
-        prefix="det",
+        prefix="det",   # 检测步骤前缀
     )
 
 
