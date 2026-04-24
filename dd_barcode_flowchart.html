@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>dd_barcode 执行流程图</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        html { scroll-behavior: smooth; }
+        .mermaid { display: flex; justify-content: center; }
+        .legend-item { display: flex; align-items: center; gap: 0.5rem; }
+        .legend-color { width: 16px; height: 16px; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- 顶部导航 -->
+    <nav class="bg-indigo-700 text-white p-5 shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto flex items-center gap-4">
+            <i class="fa-solid fa-diagram-project text-3xl"></i>
+            <div>
+                <h1 class="text-2xl font-bold">dd_barcode 执行流程图</h1>
+                <p class="text-indigo-200 text-sm">基于 Orchestrator 的模块化检测/解码流水线</p>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mx-auto px-4 py-10 max-w-7xl">
+        
+        <!-- 图例说明 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
+            <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-circle-info text-blue-500"></i> 图例说明
+            </h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div class="legend-item">
+                    <div class="legend-color bg-rose-500"></div><span>核心流程节点</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color bg-emerald-500"></div><span>AI/解码器模块</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color bg-amber-500"></div><span>预处理阶段</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color bg-purple-500"></div><span>输出/用户可见结果</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主流程图 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 mb-8">
+            <h2 class="text-lg font-bold mb-6 flex items-center gap-2">
+                <i class="fa-solid fa-route text-indigo-500"></i> 完整执行流程 (基于 Mermaid)
+            </h2>
+            <div class="overflow-x-auto">
+                <pre class="mermaid">
+flowchart TB
+    subgraph CLI["🔵 cli.py — 命令行入口层"]
+        A([🎬 用户执行命令<br/>dd-barcode --source xxx])
+        B["📄 load_config()<br/>加载 YAML 配置"]
+        C["🔧 _register_builtin_plugins()<br/>注册 yolo/zxing 到 Registry"]
+        D["🖼️ _imread_unicode()<br/>读取图片(含中文路径)"]
+    end
+
+    A --> B --> C --> D
+
+    subgraph ORCH["🟡 orchestrator.py — 核心编排层"]
+        E{"⚙️ config.mode ?<br/>工作模式分支"}
+        E -->|"detect_only"| DET_ONLY["📦 detect_only 模式"]
+        E -->|"decode_only"| DEC_ONLY["📦 decode_only 模式"]
+        E -->|"detect_decode"| DET_DEC["📦 detect_decode 模式<br/>(最完整流水线)"]
+    end
+
+    D --> E
+
+    subgraph PREP["🟠 预处理阶段 (preprocess/stages.py)"]
+        P1["🔍 run_detector_preprocess()<br/>灰度/CLAHE/去噪/二值化/形态学/Deskew"]
+        P2["🔍 run_decoder_preprocess()<br/>同上演练流程，参数独立配置"]
+    end
+
+    DET_ONLY -->|"YOLO预处理"| P1
+    DEC_ONLY -->|"ZXing预处理"| P2
+    DET_DEC -->|"YOLO预处理"| P1
+
+    subgraph AI["🟢 AI 检测 & 解码层"]
+        YOLO["🤖 YoloDetector.detect()<br/>YOLO 模型推理<br/>返回 List[Detection]"]
+        ZXING["🔎 ZxingDecoder.decode()<br/>ZXing-CPP 读码<br/>返回 List[DecodeResult]"]
+    end
+
+    P1 --> YOLO
+
+    DET_ONLY --> YOLO
+    YOLO -->|"检测结果<br/>List[Detection]"| OUT_PREPARE[["准备输出结果"]]
+
+    P2 --> ZXING
+    DEC_ONLY --> ZXING
+    ZXING --> OUT_PREPARE
+
+    subgraph DET_DEC_FLOW["detect_decode 完整路径"]
+        YOLO -->|"检测框<br/>List[Detection]"| ROI["✂️ ROI 切割<br/>按 Detection.bbox 抠图"]
+        ROI -->|"抠出的小图<br/>roi"| ZXING_ROI["🔎 ZxingDecoder.decode()<br/>逐个 ROI 解码"]
+        ZXING_ROI -->|"解码结果<br/>List[DecodeResult]"| MERGE["🔗 合并所有 ROI 结果<br/>_deduplicate() 去重"]
+    end
+
+    DET_DEC --> YOLO
+    MERGE --> OUT_PREPARE
+
+    subgraph OUTPUT["🟣 输出与可视化层 (output/)"]
+        VIS["🎨 Visualizer.draw()<br/>绘制矩形框+文字标签"]
+        CSV["📊 Visualizer.save_csv()<br/>写入 result.csv"]
+        YOLO_CSV["📊 Visualizer.save_yolo_csv()<br/>写入 yolo_detections.csv"]
+        SUMMARY["📝 SummaryReporter<br/>生成 summary.txt 统计报表"]
+        SHOW["🖥️ cv2.imshow / 视频流输出"]
+    end
+
+    OUT_PREPARE --> VIS
+    OUT_PREPARE --> CSV
+    OUT_PREPARE --> YOLO_CSV
+    VIS --> SHOW
+
+    subgraph SUMMARY_GEN["批处理汇总"]
+        ALL_DONE(["✅ 遍历完所有图片"])
+        ALL_DONE --> SUM["📋 SummaryReporter.write_from_csv()<br/>汇总所有 CSV 生成统计摘要"]
+    end
+
+    style CLI fill:#f8fafc,stroke:#e2e8f0,stroke-width:2px
+    style ORCH fill:#fffbeb,stroke:#fbbf24,stroke-width:2px
+    style PREP fill:#fef3c7,stroke:#f59e0b,stroke-width:1px
+    style AI fill:#d1fae5,stroke:#10b981,stroke-width:2px
+    style OUTPUT fill:#f3e8ff,stroke:#a855f7,stroke-width:2px
+    style DET_DEC_FLOW fill:#ecfdf5,stroke:#34d399,stroke-width:1px
+    style SUMMARY_GEN fill:#f8fafc,stroke:#94a3b8,stroke-width:1px
+                </pre>
+            </div>
+        </div>
+
+        <!-- 三种模式详解 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8 mb-8">
+            <h2 class="text-lg font-bold mb-6 flex items-center gap-2">
+                <i class="fa-solid fa-code-branch text-indigo-500"></i> 三种工作模式详解
+            </h2>
+            <div class="grid md:grid-cols-3 gap-6">
+                
+                <div class="border border-slate-200 rounded-xl p-5 hover:shadow-md transition-shadow">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="bg-blue-100 text-blue-600 p-2 rounded-lg text-xl">🔍</div>
+                        <h3 class="font-bold text-slate-800">detect_only</h3>
+                    </div>
+                    <p class="text-sm text-slate-600 mb-4">只负责找框（YOLO 负责定位条码在图片中的位置），不尝试读取内容。</p>
+                    <div class="bg-slate-50 rounded-lg p-3 text-xs font-mono">
+                        <div class="text-slate-500 mb-1">流水线:</div>
+                        <div class="text-rose-600">原图 → <span class="text-amber-600">预处理</span> → <span class="text-emerald-600">YOLO检测</span> → 框坐标</div>
+                    </div>
+                    <div class="mt-3 text-xs text-slate-500">适用场景：只需要知道图片里有没有条码，而不需要知道写了什么。</div>
+                </div>
+
+                <div class="border border-slate-200 rounded-xl p-5 hover:shadow-md transition-shadow">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="bg-amber-100 text-amber-600 p-2 rounded-lg text-xl">🔎</div>
+                        <h3 class="font-bold text-slate-800">decode_only</h3>
+                    </div>
+                    <p class="text-sm text-slate-600 mb-4">不找框，全图盲扫（ZXing 直接尝试读取整张图的每个角落）。</p>
+                    <div class="bg-slate-50 rounded-lg p-3 text-xs font-mono">
+                        <div class="text-slate-500 mb-1">流水线:</div>
+                        <div class="text-rose-600">原图 → <span class="text-amber-600">预处理</span> → <span class="text-emerald-600">ZXing全图解码</span> → 文字</div>
+                    </div>
+                    <div class="mt-3 text-xs text-slate-500">适用场景：图片质量好、码很大占满画面，不需要 AI 辅助定位。</div>
+                </div>
+
+                <div class="border border-indigo-200 rounded-xl p-5 bg-indigo-50 hover:shadow-md transition-shadow">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="bg-indigo-100 text-indigo-600 p-2 rounded-lg text-xl">🎯</div>
+                        <h3 class="font-bold text-slate-800">detect_decode <span class="text-xs bg-indigo-200 text-indigo-700 px-2 py-0.5 rounded-full">推荐</span></h3>
+                    </div>
+                    <p class="text-sm text-slate-600 mb-4">先用 AI 定位，再解码。速度最快、准确率最高，也是项目的核心模式。</p>
+                    <div class="bg-slate-50 rounded-lg p-3 text-xs font-mono">
+                        <div class="text-slate-500 mb-1">流水线:</div>
+                        <div class="text-rose-600">原图 → <span class="text-amber-600">YOLO预处理</span> → <span class="text-emerald-600">YOLO检测</span> → <span class="text-purple-600">ROI切割</span> → <span class="text-emerald-600">ZXing ROI解码</span> → 文字</div>
+                    </div>
+                    <div class="mt-3 text-xs text-slate-500">适用场景：复杂场景、多码场景、码比较小或被遮挡的场景。</div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 数据在流水线中的形态 -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8">
+            <h2 class="text-lg font-bold mb-6 flex items-center gap-2">
+                <i class="fa-solid fa-right-left text-indigo-500"></i> 数据在各阶段的形态
+            </h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="bg-slate-100">
+                            <th class="text-left p-3 rounded-tl-lg">阶段</th>
+                            <th class="text-left p-3">数据类型</th>
+                            <th class="text-left p-3 rounded-tr-lg">说明</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <tr>
+                            <td class="p-3 font-mono text-slate-600">cli.py 读取</td>
+                            <td class="p-3"><span class="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs">numpy.ndarray</span> (BGR)</td>
+                            <td class="p-3 text-slate-600">OpenCV 读取的原始图片，shape 为 (H, W, 3)</td>
+                        </tr>
+                        <tr class="bg-slate-50">
+                            <td class="p-3 font-mono text-slate-600">预处理后</td>
+                            <td class="p-3"><span class="bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-xs">numpy.ndarray</span> (GRAY/BGR)</td>
+                            <td class="p-3 text-slate-600">经过灰度/CLAHE/去噪等处理后的图片，可能仍然是彩色或已转为灰度</td>
+                        </tr>
+                        <tr>
+                            <td class="p-3 font-mono text-slate-600">YOLO 检测后</td>
+                            <td class="p-3"><span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-xs">List[Detection]</span></td>
+                            <td class="p-3 text-slate-600">Detection 包含 bbox=(x,y,w,h)、score(置信度)、class_name 等</td>
+                        </tr>
+                        <tr class="bg-slate-50">
+                            <td class="p-3 font-mono text-slate-600">ZXing 解码后</td>
+                            <td class="p-3"><span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-xs">List[DecodeResult]</span></td>
+                            <td class="p-3 text-slate-600">DecodeResult 包含 text(解码文字)、code_type(如 QRCODE)、bbox 等</td>
+                        </tr>
+                        <tr>
+                            <td class="p-3 font-mono text-slate-600">最终输出</td>
+                            <td class="p-3"><span class="bg-purple-100 text-purple-700 px-2 py-0.5 rounded text-xs">RunOutput</span></td>
+                            <td class="p-3 text-slate-600">包装了 detections + decodes + stats(耗时统计) 的最终结果盒子</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <footer class="bg-slate-800 text-slate-400 py-6 text-center text-sm mt-8">
+        <p>dd_barcode 执行流程图 &copy; 基于代码结构自动生成</p>
+    </footer>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'base',
+            themeVariables: {
+                fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+                fontSize: '14px',
+                primaryColor: '#e0e7ff',
+                primaryTextColor: '#1e293b',
+                primaryBorderColor: '#6366f1',
+                lineColor: '#94a3b8',
+                secondaryColor: '#f1f5f9',
+                tertiaryColor: '#fafafa',
+            },
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis',
+                rankSpacing: 60,
+                nodeSpacing: 40,
+                padding: 15,
+            },
+            securityLevel: 'loose',
+        });
+    </script>
+
+</body>
+</html>

@@ -18,7 +18,7 @@ runtime:
 # ===================执行顺序 4/8：Detector 前预处理===================
 # 说明：detect_only / detect_decode 会执行；decode_only 不执行
 preprocess_detector:
-  grayscale: null # 是否转灰度，默认: false
+  grayscale: false # 是否转灰度，默认: false
 
   enhance_contrast: false # 是否增强对比度（CLAHE），默认: false
   clahe_clip_limit: 2.0 # CLAHE 强度（enhance_contrast=true 生效），默认: 2.0

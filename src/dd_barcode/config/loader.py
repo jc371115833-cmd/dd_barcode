@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from typing import Any, Dict
 
@@ -37,33 +36,30 @@ def load_config(path: str) -> AppConfig:
         raise FileNotFoundError(f"config 文件不存在: {cfg_path}")
 
     data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    mode = data.get("mode", "detect_decode")
-    if mode not in {"detect_only", "decode_only", "detect_decode"}:
-        raise ValueError(f"mode 不合法: {mode}")
 
-    camera_cfg = CameraSwitchConfig(**(data.get("camera") or {}))
-    camera_cfg_path = Path(camera_cfg.config_path)
+    camera_data = data.get("camera") or {}
+    camera_switch_cfg = CameraSwitchConfig.model_validate(camera_data)
+    camera_cfg_path = Path(camera_switch_cfg.config_path)
     if not camera_cfg_path.is_absolute():
-        camera_cfg.config_path = str((cfg_path.parent / camera_cfg_path).resolve())
+        camera_switch_cfg.config_path = str((cfg_path.parent / camera_cfg_path).resolve())
 
-    input_cfg = InputConfig(**(data.get("input") or {"source": "test.jpg"}))
-    # 相对路径按 config.yaml 所在目录解析，避免命令执行目录变化导致找不到文件
+    input_data = data.get("input") or {"source": "test.jpg"}
+    input_cfg = InputConfig.model_validate(input_data)
     src = Path(input_cfg.source)
     if not src.is_absolute():
         input_cfg.source = str((cfg_path.parent / src).resolve())
-    output_cfg = OutputConfig(**(data.get("output") or {}))
-    runtime_cfg = RuntimeConfig(**(data.get("runtime") or {}))
 
-    detector_pre = DetectorPreprocessConfig(**(data.get("preprocess_detector") or {}))
-    decoder_pre = DecoderPreprocessConfig(**(data.get("preprocess_decoder") or {}))
-
-    detector_cfg = DetectorConfig(**(data.get("detector") or {}))
-    decoder_cfg = DecoderConfig(**(data.get("decoder") or {}))
-    pipeline_cfg = PipelineConfig(**(data.get("pipeline") or {}))
+    output_cfg = OutputConfig.model_validate(data.get("output") or {})
+    runtime_cfg = RuntimeConfig.model_validate(data.get("runtime") or {})
+    detector_pre = DetectorPreprocessConfig.model_validate(data.get("preprocess_detector") or {})
+    decoder_pre = DecoderPreprocessConfig.model_validate(data.get("preprocess_decoder") or {})
+    detector_cfg = DetectorConfig.model_validate(data.get("detector") or {})
+    decoder_cfg = DecoderConfig.model_validate(data.get("decoder") or {})
+    pipeline_cfg = PipelineConfig.model_validate(data.get("pipeline") or {})
 
     return AppConfig(
-        mode=mode,
-        camera=camera_cfg,
+        mode=data.get("mode", "detect_decode"),
+        camera=camera_switch_cfg,
         input=input_cfg,
         runtime=runtime_cfg,
         preprocess_detector=detector_pre,
@@ -81,10 +77,10 @@ def load_camera_config(path: str) -> CameraConfig:
         raise FileNotFoundError(f"camera config 文件不存在: {cfg_path}")
 
     data: Dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    display_cfg = CameraDisplayConfig(**(data.get("display") or {}))
-    output_cfg = CameraOutputConfig(**(data.get("output") or {}))
+    display_cfg = CameraDisplayConfig.model_validate(data.get("display") or {})
+    output_cfg = CameraOutputConfig.model_validate(data.get("output") or {})
     return CameraConfig(
-        camera_index=int(data.get("camera_index", 0)),
+        camera_index=data.get("camera_index", 0),
         target_fps=data.get("target_fps", 30.0),
         max_frames=data.get("max_frames"),
         display=display_cfg,
