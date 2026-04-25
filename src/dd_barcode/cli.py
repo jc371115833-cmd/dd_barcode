@@ -3,6 +3,8 @@ import argparse
 import json
 import os
 import time
+import queue
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -222,6 +224,65 @@ def _draw_camera_overlay(
     return vis_img
 
 
+
+def _image_prefetch_worker(files: List[str], q: "queue.Queue"):
+    """
+    后台读图线程：专门负责从硬盘读图，然后塞进队列中
+    """
+    for idx, fp in enumerate(files, 1):
+        t0 = time.perf_counter()
+        try:
+            img = _imread_unicode(fp)
+        except Exception as e:
+            print(f"读取图片失败跳过: {fp}, {e}")
+            continue
+        read_ms = round((time.perf_counter() - t0) * 1000, 2)
+        q.put((idx, fp, img, read_ms))
+    q.put(None)  # 结束标志
+
+
+def _camera_prefetch_worker(cap: cv2.VideoCapture, q: "queue.Queue", camera_cfg: CameraConfig, stop_event: threading.Event):
+    """
+    后台摄像头线程：专门负责控制帧率并读取摄像头画面
+    """
+    frame_interval = (
+        (1.0 / float(camera_cfg.target_fps))
+        if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
+        else 0.0
+    )
+    next_frame_ts = time.perf_counter()
+    frame_idx = 0
+    
+    while not stop_event.is_set():
+        # 1. 帧率控制 (限速)
+        if frame_interval > 0:
+            now = time.perf_counter()
+            if now < next_frame_ts:
+                time.sleep(next_frame_ts - now)
+            next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
+
+        # 2. 读取画面
+        t0 = time.perf_counter()
+        ok, frame = cap.read()
+        read_ms = round((time.perf_counter() - t0) * 1000, 2)
+        
+        if not ok:
+            break
+            
+        frame_idx += 1
+        try:
+            # 带超时的阻塞放入，以便能响应 stop_event
+            while not stop_event.is_set():
+                try:
+                    q.put((frame_idx, frame, read_ms), timeout=0.1)
+                    break
+                except queue.Full:
+                    continue
+        except Exception:
+            break
+    q.put(None)  # 结束标志
+
+
 def _write_summary(
     cfg: AppConfig,
     summary: SummaryReporter,
@@ -272,10 +333,19 @@ def _run_image_mode(
     all_detect_count = 0
 
     total_files = len(files)
-    for idx, fp in enumerate(files, 1):
-        t0 = time.perf_counter()
-        img = _imread_unicode(fp)
-        read_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+    # ---------------------------------------------------------
+    # 启动多线程预读队列 (Producer-Consumer 模式)
+    # ---------------------------------------------------------
+    q = queue.Queue(maxsize=10)
+    prefetch_thread = threading.Thread(target=_image_prefetch_worker, args=(files, q), daemon=True)
+    prefetch_thread.start()
+
+    while True:
+        item = q.get()
+        if item is None:
+            break
+        idx, fp, img, read_ms = item
 
         save_ctx = {
             "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
@@ -374,37 +444,30 @@ def _run_camera_mode(
     all_decode_count = 0    # 所有解码到的条码数量
     quit_ord = ord((camera_cfg.quit_key or "q")[0]) # 退出键,只支持第一个字符
 
-    frame_interval = (  # 计算目标帧率的间隔时间 (例如 30fps 就是 0.033秒/帧)
-        (1.0 / float(camera_cfg.target_fps))
-        if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
-        else 0.0
-    )
-    next_frame_ts = time.perf_counter() # 记录下一帧应该在什么时候处理
     shown_fps = 0.0  # 显示的 FPS 值
     fps_ema = None # 滑动平均值，用于平滑显示的 FPS
     last_fps_tick = time.perf_counter()  # 上次更新 FPS 时间
     video_writer: Optional[cv2.VideoWriter] = None
     show_window = bool(camera_cfg.show_window)  # 是否显示弹窗
 
+    # ---------------------------------------------------------
+    # 启动多线程摄像头预读队列 (避免 IO 阻塞 GPU)
+    # ---------------------------------------------------------
+    q = queue.Queue(maxsize=2)
+    stop_event = threading.Event()
+    prefetch_thread = threading.Thread(
+        target=_camera_prefetch_worker, 
+        args=(cap, q, camera_cfg, stop_event), 
+        daemon=True
+    )
+    prefetch_thread.start()
+
     try:
         while True:
-            # ---------------------------------------------------------
-            # 1. 帧率控制 (限速)
-            # 如果处理太快，就强行 sleep 一会儿，保证不会跑满 CPU
-            # ---------------------------------------------------------
-            if frame_interval > 0:
-                now = time.perf_counter()
-                if now < next_frame_ts:
-                    time.sleep(next_frame_ts - now)
-                next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
-
-            # ---------------------------------------------------------
-            # 2. 读取画面
-            # ---------------------------------------------------------
-            ok, frame = cap.read()
-            if not ok:
-                break # 如果读不到画面了 (比如视频播完了或者摄像头断开了)，就退出循环
-            frame_idx += 1
+            item = q.get()
+            if item is None:
+                break
+            frame_idx, frame, read_ms = item
             frame_name = f"camera_{camera_cfg.camera_index}_frame_{frame_idx:06d}.jpg"
 
             # ---------------------------------------------------------
@@ -419,7 +482,7 @@ def _run_camera_mode(
             
             # 统计并整理本帧的数据
             stats = dict(out.stats)
-            stats["read_img_ms"] = 0.0
+            stats["read_img_ms"] = read_ms
             rows = _to_row_items(out.decodes, stats)    # 转换为 CSV 行数据
             yolo_dets = _to_yolo_det_tuples(out.detections) # 转换为画图/保存 CSV 需要的扁平化元组列表
             all_detect_count += len(yolo_dets)
@@ -449,6 +512,7 @@ def _run_camera_mode(
             if show_window:
                 cv2.imshow(camera_cfg.window_title, vis_img)
                 if cv2.waitKey(1) & 0xFF == quit_ord: # 如果用户按下了 q 键
+                    stop_event.set()
                     break
 
             # ---------------------------------------------------------
@@ -488,8 +552,17 @@ def _run_camera_mode(
             # 7. 达到最大帧数限制时自动退出
             # ---------------------------------------------------------
             if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
+                stop_event.set()
                 break
     finally:
+        stop_event.set()
+        # 清空队列以解除生产者的阻塞
+        while not q.empty():
+            try:
+                q.get_nowait()
+            except queue.Empty:
+                break
+                
         # ---------------------------------------------------------
         # 8. 收尾工作：释放所有的硬件资源
         # ---------------------------------------------------------
