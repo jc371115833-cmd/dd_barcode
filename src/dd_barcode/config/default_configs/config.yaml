@@ -72,7 +72,7 @@ decoder:
   params:
     symbols: null # 限制候选码制；例如 [QRCODE, DATA_MATRIX]。null 表示不限制，让解码器尝试所有支持类型，默认: null
 
-    multi_scale: false # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
+    multi_scale: true # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
     scales: [0.5, 1.0, 1.5] # 多尺度比例列表；仅 multi_scale=true 时生效。默认: [0.5, 1.0, 1.5]
 
 # ===================执行顺序 5/6：detect+decode 组合策略===================
