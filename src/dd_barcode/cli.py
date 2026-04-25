@@ -337,7 +337,7 @@ def _run_image_mode(
     # ---------------------------------------------------------
     # 启动多线程预读队列 (Producer-Consumer 模式)
     # ---------------------------------------------------------
-    q = queue.Queue(maxsize=10)
+    q = queue.Queue(maxsize=2)
     prefetch_thread = threading.Thread(target=_image_prefetch_worker, args=(files, q), daemon=True)
     prefetch_thread.start()
 
@@ -453,7 +453,7 @@ def _run_camera_mode(
     # ---------------------------------------------------------
     # 启动多线程摄像头预读队列 (避免 IO 阻塞 GPU)
     # ---------------------------------------------------------
-    q = queue.Queue(maxsize=2)
+    q = queue.Queue(maxsize=1)
     stop_event = threading.Event()
     prefetch_thread = threading.Thread(
         target=_camera_prefetch_worker, 
