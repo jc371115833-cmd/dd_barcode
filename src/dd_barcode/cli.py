@@ -469,7 +469,7 @@ def _run_camera_mode(
         RuntimeError: 摄像头无法打开时抛出。
     """
 
-    cap = cv2.VideoCapture(int(camera_cfg.camera_index))
+    cap = cv2.VideoCapture(int(camera_cfg.camera_index), cv2.CAP_DSHOW)
 
     if not cap.isOpened():
         raise RuntimeError(f"无法打开摄像头: {camera_cfg.camera_index}")

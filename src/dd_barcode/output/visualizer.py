@@ -21,7 +21,7 @@ class Visualizer:
         self.save_dir = save_dir
         self.draw_color_dm = (255, 0, 0)
         self.draw_color_qr = (0, 0, 255)
-        self.draw_color_other = (0, 255, 0)
+        self.draw_color_other = (255, 0, 255)
 
     def draw(self, image: np.ndarray, items: List[DecodeResult]) -> np.ndarray:
         """绘制解码结果。"""

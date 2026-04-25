@@ -9,9 +9,9 @@ task:
   # 3. camera，表示读取摄像头
   # 默认值为 test.jpg。下面保留几个常见示例，按需取消注释即可。
   # source: camera
-  # source: test3.jpg
-  source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
-  camera_config_path: src/dd_barcode/config/default_configs/camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
+  source: test1.jpg
+  # source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
+  camera_config_path: camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
 
 # ===================执行顺序 2/6：Detector（定位）===================
 # detector 只负责“找框”，也就是定位条码/二维码大致位置。
