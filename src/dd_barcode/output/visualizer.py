@@ -1,3 +1,5 @@
+"""可视化与结果落盘工具。"""
+
 import csv
 import os
 from pathlib import Path
@@ -10,14 +12,20 @@ from dd_barcode.core.entities import DecodeResult
 
 
 class Visualizer:
+    """负责绘制检测/解码结果并保存输出文件。"""
+
     def __init__(self, draw_text: bool = True, save_dir: Optional[str] = None) -> None:
+        """初始化可视化器。"""
+
         self.draw_text = draw_text
         self.save_dir = save_dir
-        self.draw_color_dm = (255, 0, 0)    # 红色
-        self.draw_color_qr = (0, 0, 255)    # 蓝色
-        self.draw_color_other = (0, 255, 0)  # 绿色
+        self.draw_color_dm = (255, 0, 0)
+        self.draw_color_qr = (0, 0, 255)
+        self.draw_color_other = (0, 255, 0)
 
     def draw(self, image: np.ndarray, items: List[DecodeResult]) -> np.ndarray:
+        """绘制解码结果。"""
+
         display_img = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if len(image.shape) == 2 else image.copy()
         for item in items:
             if item.bbox is None:
@@ -40,6 +48,8 @@ class Visualizer:
         detections: List[Tuple[int, int, int, int, float, int, str]],
         color: Tuple[int, int, int] = (0, 255, 255),
     ) -> np.ndarray:
+        """绘制检测框。"""
+
         display_img = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR) if len(image.shape) == 2 else image.copy()
         for det in detections:
             x1, y1, x2, y2, conf = det[:5]
@@ -54,10 +64,8 @@ class Visualizer:
         return display_img
 
     def get_save_dir(self) -> str:
-        """
-        获取保存目录。
-        如果指定了 save_dir，就使用它；否则，就创建一个默认的目录（runs/predict1、runs/predict2 等）。
-        """
+        """返回结果输出目录，不存在时自动创建。"""
+
         if self.save_dir:
             target_dir = self.save_dir
             os.makedirs(os.path.join(target_dir, "visualization"), exist_ok=True)
@@ -72,6 +80,8 @@ class Visualizer:
             idx += 1
 
     def save_image(self, image: np.ndarray, src_path: str, target_dir: str) -> None:
+        """保存可视化图片。"""
+
         name = Path(src_path).stem
         ext = Path(src_path).suffix or ".png"
         vis_dir = os.path.join(target_dir, "visualization")
@@ -83,6 +93,8 @@ class Visualizer:
                 f.write(encoded.tobytes())
 
     def save_csv(self, rows: List[Dict[str, Any]], src_path: str, target_dir: str) -> None:
+        """保存解码结果 CSV。"""
+
         if not rows:
             return
         csv_path = os.path.join(target_dir, "result.csv")
@@ -130,6 +142,8 @@ class Visualizer:
         target_dir: str,
         time_stats: Optional[Dict[str, Any]] = None,
     ) -> None:
+        """保存检测结果 CSV。"""
+
         csv_path = os.path.join(target_dir, "yolo_detections.csv")
         file_exists = os.path.exists(csv_path)
         headers = [
@@ -192,6 +206,8 @@ class Visualizer:
                 )
 
     def _pick_color(self, code_type: str) -> Tuple[int, int, int]:
+        """根据码制选择绘制颜色。"""
+
         if code_type == "DATA_MATRIX":
             return self.draw_color_dm
         if code_type == "QRCODE":

@@ -1,3 +1,5 @@
+"""解码前预处理步骤实现。"""
+
 from typing import Any
 
 import cv2
@@ -9,6 +11,8 @@ def _coalesce(value, default):
 
 
 def preprocess_grayscale(image: Any, enabled: bool) -> Any:
+    """灰度化。"""
+
     if image is None or not enabled:
         return image
     if len(image.shape) == 2:
@@ -17,6 +21,8 @@ def preprocess_grayscale(image: Any, enabled: bool) -> Any:
 
 
 def preprocess_enhance_contrast(image: Any, enabled: bool, clip_limit: float = 2.0, tile_grid_size: int = 8) -> Any:
+    """CLAHE 对比度增强。"""
+
     if image is None or not enabled:
         return image
     if len(image.shape) == 3:
@@ -34,6 +40,8 @@ def preprocess_denoise(
     gaussian_kernel_size: int = 3,
     median_kernel_size: int = 3,
 ) -> Any:
+    """降噪。"""
+
     if image is None:
         return image
     method = (method or "none").lower()
@@ -51,6 +59,8 @@ def preprocess_denoise(
 
 
 def preprocess_binarize(image: Any, method: str, adaptive_block_size: int = 31, adaptive_c: int = 5) -> Any:
+    """二值化。"""
+
     if image is None:
         return image
     method = (method or "none").lower()
@@ -79,6 +89,8 @@ def preprocess_binarize(image: Any, method: str, adaptive_block_size: int = 31, 
 
 
 def preprocess_morphology(image: Any, method: str, kernel_size: int = 3) -> Any:
+    """形态学处理。"""
+
     if image is None:
         return image
     method = (method or "none").lower()
@@ -94,6 +106,8 @@ def preprocess_morphology(image: Any, method: str, kernel_size: int = 3) -> Any:
 
 
 def preprocess_deskew(image: Any, enabled: bool) -> Any:
+    """倾斜校正。"""
+
     if image is None or not enabled:
         return image
     if len(image.shape) == 3:
@@ -115,6 +129,8 @@ def preprocess_deskew(image: Any, enabled: bool) -> Any:
 
 
 def _save_step_image(image: Any, save_ctx: dict, prefix: str, step_name: str) -> None:
+    """保存中间步骤图。"""
+
     if not save_ctx or not save_ctx.get("save_preprocess_steps"):
         return
     if image is None:
@@ -155,6 +171,8 @@ def _run_common_pipeline(
     save_ctx: dict = None,
     prefix: str = "pre",
 ) -> Any:
+    """按配置顺序执行通用预处理流水线。"""
+
     out = image
     step_idx = 1
 
@@ -187,6 +205,8 @@ def _run_common_pipeline(
 
 
 def run_decoder_preprocess(image: Any, cfg: Any, save_ctx: dict = None) -> Any:
+    """执行解码前预处理。"""
+
     if not bool(getattr(cfg, "enabled", True)):
         return image
     return _run_common_pipeline(

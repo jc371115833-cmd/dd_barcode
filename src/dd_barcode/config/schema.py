@@ -1,27 +1,51 @@
+"""Pydantic 配置模型定义。"""
+
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
-class BaseConfig(BaseModel):   # 基础配置类
-    model_config = ConfigDict(extra="forbid")   # 禁止额外字段
-    
+
+class BaseConfig(BaseModel):
+    """所有配置模型的公共基类。
+
+    功能描述:
+        - 统一启用严格字段校验
+        - 禁止配置文件中出现未声明字段，避免拼写错误被静默忽略
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class TaskConfig(BaseConfig):
-    mode: Literal["detect_only", "decode_only", "detect_decode"] = "detect_decode"  # 只允许这三个值
+    """任务级配置。
+
+    功能描述:
+        控制本次运行的模式、输入源和摄像头配置文件位置。
+    """
+
+    mode: Literal["detect_only", "decode_only", "detect_decode"] = "detect_decode"
     source: str = "test.jpg"
     camera_config_path: str = "camera.yaml"
 
+
 class DetectorConfig(BaseConfig):
+    """检测器配置。"""
 
     name: str = "yolo"
     params: Dict[str, Any] = Field(default_factory=dict)
 
+
 class PipelineConfig(BaseConfig):
+    """检测与解码之间的组合策略配置。"""
 
     use_class_prior: bool = False
+    full_image_fallback: bool = False
     prior_min_conf: float = 0.0
-    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)    # 类别到符号的映射表
+    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)
+
 
 class DecoderPreprocessConfig(BaseConfig):
+    """解码前预处理配置。"""
 
     enabled: bool = False
     grayscale: Optional[bool] = None
@@ -40,12 +64,14 @@ class DecoderPreprocessConfig(BaseConfig):
 
 
 class DecoderConfig(BaseConfig):
+    """解码器配置。"""
 
     name: str = "zxing"
     params: Dict[str, Any] = Field(default_factory=dict)
 
 
 class OutputConfig(BaseConfig):
+    """输出控制配置。"""
 
     verbose: bool = True
     save: bool = False
@@ -57,11 +83,12 @@ class OutputConfig(BaseConfig):
 
 
 class CameraConfig(BaseConfig):
+    """摄像头模式配置。"""
 
     camera_index: int = 0
     target_fps: Optional[float] = 30.0
     max_frames: Optional[int] = None
-    
+
     show_window: bool = True
     window_title: str = "YOLOZXing Modular Camera"
     quit_key: str = "q"
@@ -69,18 +96,22 @@ class CameraConfig(BaseConfig):
     show_fps: bool = True
     show_mode: bool = True
     show_frame_index: bool = True
-    
+
     save_video: bool = True
     video_name: Optional[str] = None
     video_codec: str = "mp4v"
     video_fps: Optional[float] = None
     save_frames: bool = False
-    
+
+
 class AppConfig(BaseConfig):
+    """应用主配置。"""
 
     task: TaskConfig = Field(default_factory=TaskConfig)
     detector: DetectorConfig = Field(default_factory=DetectorConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
-    preprocess_decoder: DecoderPreprocessConfig = Field(default_factory=DecoderPreprocessConfig)
+    preprocess_decoder: DecoderPreprocessConfig = Field(
+        default_factory=DecoderPreprocessConfig
+    )
     decoder: DecoderConfig = Field(default_factory=DecoderConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)

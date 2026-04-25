@@ -1,3 +1,5 @@
+"""汇总报表生成器。"""
+
 import csv
 from collections import Counter
 from pathlib import Path
@@ -5,16 +7,22 @@ from typing import Any, Dict, List
 
 
 class SummaryReporter:
+    """根据 CSV 结果生成文本 summary。"""
+
     _IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
     @staticmethod
-    def _to_float(v: Any) -> float: # 安全转换为浮点数，避免 ValueError
+    def _to_float(v: Any) -> float:
+        """安全转换为浮点数。"""
+
         try:
             return float(v)
         except (TypeError, ValueError):
             return 0.0
 
     def _count_source_images(self, source: str) -> int:
+        """统计输入源中的图片数量。"""
+
         p = Path(source)
         if p.is_file():
             return 1
@@ -22,7 +30,16 @@ class SummaryReporter:
             return len([x for x in p.iterdir() if x.is_file() and x.suffix.lower() in self._IMAGE_EXTS])
         return 0
 
-    def write_from_csv(self, target_dir: str, source: str, save: bool, show: bool, verbose: bool) -> None:
+    def write_from_csv(
+        self,
+        target_dir: str,
+        source: str,
+        save: bool,
+        show: bool,
+        verbose: bool,
+    ) -> None:
+        """根据 `result.csv` 生成综合 summary。"""
+
         csv_path = Path(target_dir) / "result.csv"
         if not csv_path.exists():
             return
@@ -41,7 +58,6 @@ class SummaryReporter:
                         "total_ms": self._to_float(row.get("Total Time(ms)")),
                         "read_ms": self._to_float(row.get("Read Time(ms)")),
                         "pre_ms": self._to_float(row.get("Preprocess Time(ms)")),
-                        "pre_det_ms": self._to_float(row.get("Preprocess Detector Time(ms)")),
                         "pre_dec_ms": self._to_float(row.get("Preprocess Decoder Time(ms)")),
                         "det_ms": self._to_float(row.get("Detect Time(ms)")),
                         "yolo_det_ms": self._to_float(row.get("YOLO Detect Time(ms)")),
@@ -81,7 +97,6 @@ class SummaryReporter:
         all_items = list(per_image.values())
         avg_read_ms = _avg(all_items, "read_ms")
         avg_pre_ms = _avg(all_items, "pre_ms")
-        avg_pre_det_ms = _avg(all_items, "pre_det_ms")
         avg_pre_dec_ms = _avg(all_items, "pre_dec_ms")
         avg_det_ms = _avg(all_items, "det_ms")
         avg_yolo_det_ms = _avg(all_items, "yolo_det_ms")
@@ -103,7 +118,6 @@ class SummaryReporter:
             f.write("[时间统计]\n")
             f.write(f"全部图片平均时间 - Read Time(ms): {avg_read_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Time(ms): {avg_pre_ms}\n")
-            f.write(f"全部图片平均时间 - Preprocess Detector Time(ms): {avg_pre_det_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Decoder Time(ms): {avg_pre_dec_ms}\n")
             f.write(f"全部图片平均时间 - Detect Time(ms): {avg_det_ms}\n")
             if avg_yolo_det_ms > 0 or avg_zxing_det_ms > 0:
@@ -149,6 +163,8 @@ class SummaryReporter:
         verbose: bool,
         total_input_images: Any = None,
     ) -> None:
+        """根据 `yolo_detections.csv` 生成 detect-only 模式 summary。"""
+
         yolo_csv_path = Path(target_dir) / "yolo_detections.csv"
         if not yolo_csv_path.exists():
             return
@@ -173,7 +189,6 @@ class SummaryReporter:
                         "total_ms": self._to_float(row.get("Total Time(ms)")),
                         "read_ms": self._to_float(row.get("Read Time(ms)")),
                         "pre_ms": self._to_float(row.get("Preprocess Time(ms)")),
-                        "pre_det_ms": self._to_float(row.get("Preprocess Detector Time(ms)")),
                         "pre_dec_ms": self._to_float(row.get("Preprocess Decoder Time(ms)")),
                         "det_ms": self._to_float(row.get("Detect Time(ms)")),
                         "yolo_det_ms": self._to_float(row.get("YOLO Detect Time(ms)")),
@@ -212,7 +227,6 @@ class SummaryReporter:
 
         avg_read_ms = _avg(all_items, "read_ms")
         avg_pre_ms = _avg(all_items, "pre_ms")
-        avg_pre_det_ms = _avg(all_items, "pre_det_ms")
         avg_pre_dec_ms = _avg(all_items, "pre_dec_ms")
         avg_det_ms = _avg(all_items, "det_ms")
         avg_yolo_det_ms = _avg(all_items, "yolo_det_ms")
@@ -236,7 +250,6 @@ class SummaryReporter:
             f.write("[时间统计]\n")
             f.write(f"全部图片平均时间 - Read Time(ms): {avg_read_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Time(ms): {avg_pre_ms}\n")
-            f.write(f"全部图片平均时间 - Preprocess Detector Time(ms): {avg_pre_det_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Decoder Time(ms): {avg_pre_dec_ms}\n")
             f.write(f"全部图片平均时间 - Detect Time(ms): {avg_det_ms}\n")
             f.write(f"全部图片平均时间 - YOLO Detect Time(ms): {avg_yolo_det_ms}\n")
