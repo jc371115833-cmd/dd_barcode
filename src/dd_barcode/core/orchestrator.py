@@ -23,20 +23,30 @@ class Orchestrator:
         """
         self.config = config
         # 根据配置，去注册中心(registry)里把指定的“检测器”造出来（比如 yolo）
-        self.detector = detector_registry.build(config.detector.name, params=config.detector.params)
+        if config.task.mode in {"detect_only", "detect_decode"}:
+            self.detector = detector_registry.build(config.detector.name, params=config.detector.params)
         # 根据配置，去注册中心(registry)里把指定的“解码器”造出来（比如 zxing）
-        self.decoder = decoder_registry.build(config.decoder.name, params=config.decoder.params)
+        if config.task.mode in {"decode_only", "detect_decode"}:
+            self.decoder = decoder_registry.build(config.decoder.name, params=config.decoder.params)
 
     def run(self, image: Any = None, save_ctx: Dict[str, Any] = None) -> RunOutput:
         """
         干活的主函数。外界调用这个函数来处理一张图片。
         
         Args:
-            image: 输入的图片数据 (通常是 OpenCV 读取的 numpy 数组)
-            save_ctx: 保存中间调试图片的上下文（比如存到哪个文件夹，叫什么名字）
+            image: 输入的图片数据
+                   - 类型: numpy.ndarray (通常由 OpenCV 的 cv2.imread 读取)
+                   - 格式: BGR 通道顺序，shape 通常为 (H, W, 3) 的三维矩阵
+                   - 如果传入 None，函数会直接返回空的 RunOutput。
+            save_ctx: 保存中间调试图片的上下文参数字典（可选）
+                   - 例如: {"save_preprocess_steps": True, "target_dir": "runs/predict", "file_name": "test.jpg"}
+                   - 这些信息会传递给底层的预处理模块，方便把中间处理效果图存下来分析。
             
         Returns:
-            RunOutput: 最终的检测和解码结果
+            RunOutput: 包含本次处理所有结果的数据盒子，主要包含：
+                   - detections (List[Detection]): YOLO 找到的所有条码位置框（不管有没有读出文字）。
+                   - decodes (List[DecodeResult]): ZXing 成功读出的条码内容及对应位置。
+                   - stats (Dict[str, float]): 各个处理阶段的耗时统计（如 yolo_detect_ms, zxing_detect_ms 等）。
         """
         # 获取当前的工作模式
         mode = self.config.task.mode

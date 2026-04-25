@@ -2,8 +2,8 @@
 task:
   mode: detect_decode # 可选: detect_only | decode_only | detect_decode（默认）
   # source: camera # 输入源（图片路径 / 文件夹路径 / 填 0 表示使用摄像头），默认: test.jpg
-  # source: test1.jpg
-  source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
+  source: test1.jpg
+  # source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
   camera_config_path: src/dd_barcode/config/default_configs/camera.yaml # 摄像头专用配置路径（相对主配置文件目录解析），默认: camera.yaml
 
 # ===================执行顺序 2/6：Detector（定位）===================

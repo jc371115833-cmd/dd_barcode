@@ -19,7 +19,7 @@ class PipelineConfig(BaseConfig):
 
     use_class_prior: bool = False
     prior_min_conf: float = 0.0
-    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)
+    class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)    # 类别到符号的映射表
 
 class DecoderPreprocessConfig(BaseConfig):
 

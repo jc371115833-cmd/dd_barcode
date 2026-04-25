@@ -87,12 +87,12 @@ class YoloDetector:
         boxes_data = boxes.data.cpu().numpy()
 
         dets: List[Detection] = []
-        for row in boxes_data:
+        for row in boxes_data:  # 遍历所有检测到的框
             # 提取坐标并计算宽高
-            x1, y1, x2, y2 = map(int, row[:4])
+            x1, y1, x2, y2 = map(int, row[:4])  # 提取边界框的坐标
             w = max(0, x2 - x1)
             h = max(0, y2 - y1)
-            if w <= 0 or h <= 0:
+            if w <= 0 or h <= 0:    # 过滤掉无效的框（比如负数宽高）
                 continue
 
             # 提取置信度和类别

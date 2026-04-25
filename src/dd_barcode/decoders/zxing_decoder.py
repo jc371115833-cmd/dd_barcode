@@ -60,7 +60,7 @@ class ZxingDecoder:
             
             # 2. 对抠出来的这张小图，单独做一次预处理（洗洗干净）
             from dd_barcode.preprocess import run_decoder_preprocess
-            save_ctx = context.get("save_ctx")
+            save_ctx = context.get("save_ctx")  # 从上下文获取保存调试图片的上下文
             if save_ctx:
                 # 如果开启了保存调试图片，这里给小图取个独立的名字
                 import copy
@@ -93,7 +93,7 @@ class ZxingDecoder:
                 # 根据比例重新调整图片大小
                 width = int(image.shape[1] * float(scale))
                 height = int(image.shape[0] * float(scale))
-                if width < 10 or height < 10:
+                if width < 10 or height < 10:   # 过滤掉无效的图片大小（比如负数宽高）
                     continue
                 scaled = cv2.resize(image, (width, height), interpolation=cv2.INTER_LINEAR)
             else:

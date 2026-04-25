@@ -352,7 +352,7 @@ def _run_image_mode(
             "target_dir": target_dir,
             "file_name": Path(fp).name
         }
-        out = orchestrator.run(image=img, save_ctx=save_ctx)
+        out = orchestrator.run(image=img, save_ctx=save_ctx)    # 运行检测和解码
         stats = dict(out.stats)
         stats["read_img_ms"] = read_ms
         stats["total_ms"] = round(read_ms + stats.get("total_ms", 0.0), 2)
@@ -618,7 +618,7 @@ def main() -> None:
         json.dumps(
             run_stats,
             ensure_ascii=False,
-            indent=2,
+            indent=2,   # 打印时添加缩进，使输出更易读
         )
     )
 
