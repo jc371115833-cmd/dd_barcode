@@ -1,0 +1,262 @@
+import time
+from pathlib import Path
+from typing import Optional, Union
+
+import cv2
+import numpy as np
+
+from .cli import _register_builtin_plugins, _imread_unicode, _iter_image_files, _to_row_items, _to_yolo_det_tuples, _draw_camera_overlay, _update_fps_counter, _write_summary
+from .config import AppConfig, load_camera_config, load_config
+from .core import Orchestrator
+from .output import SummaryReporter, Visualizer
+from .results import ScanResult, ScanResults
+
+_DEFAULT_CONFIG_DIR = Path(__file__).parent / "config" / "default_configs"
+
+
+class BarcodeScanner:
+    def __init__(
+        self,
+        config: Optional[Union[str, AppConfig]] = None,
+        mode: Optional[str] = None,
+        source: Optional[Union[str, int]] = None,
+        show: Optional[bool] = None,
+        save: Optional[bool] = None,
+        save_dir: Optional[str] = None,
+        verbose: Optional[bool] = None,
+    ):
+        _register_builtin_plugins()
+
+        if config is None:
+            self._config = load_config(str(_DEFAULT_CONFIG_DIR / "config.yaml"))
+        elif isinstance(config, str):
+            self._config = load_config(config)
+        elif isinstance(config, AppConfig):
+            self._config = config
+        else:
+            raise TypeError(f"config must be str, AppConfig, or None, got {type(config)}")
+
+        if mode is not None:
+            self._config.task.mode = mode
+        if source is not None:
+            self._config.task.source = source
+        if show is not None:
+            self._config.output.show = show
+        if save is not None:
+            self._config.output.save = save
+        if save_dir is not None:
+            self._config.output.save_dir = save_dir
+        if verbose is not None:
+            self._config.output.verbose = verbose
+
+        self._orchestrator = Orchestrator(self._config)
+        self._visualizer = Visualizer(draw_text=True, save_dir=self._config.output.save_dir)
+        self._summary = SummaryReporter()
+
+    def __call__(
+        self,
+        source: Union[str, np.ndarray],
+    ) -> ScanResult:
+        return self._scan_single(source)
+
+    def scan(
+        self,
+        source: Optional[Union[str, int]] = None,
+        mode: Optional[str] = None,
+        show: Optional[bool] = None,
+        save: Optional[bool] = None,
+        save_dir: Optional[str] = None,
+        verbose: Optional[bool] = None,
+    ) -> Union[ScanResult, ScanResults]:
+        if mode is not None:
+            self._config.task.mode = mode
+            self._orchestrator = Orchestrator(self._config)
+        if show is not None:
+            self._config.output.show = show
+        if save is not None:
+            self._config.output.save = save
+        if save_dir is not None:
+            self._config.output.save_dir = save_dir
+        if verbose is not None:
+            self._config.output.verbose = verbose
+
+        src = source if source is not None else self._config.task.source
+
+        if isinstance(src, int) or src == "camera":
+            camera_index = 0 if src == "camera" else int(src)
+            return self._scan_camera(camera_index)
+
+        p = Path(src)
+        if p.is_dir():
+            return self._scan_batch(str(p))
+
+        return self._scan_single(src)
+
+    def _scan_single(self, source: Union[str, np.ndarray]) -> ScanResult:
+        if isinstance(source, str):
+            image_path = str(source)
+            image = _imread_unicode(image_path)
+        elif isinstance(source, np.ndarray):
+            image_path = None
+            image = source
+        else:
+            raise TypeError(f"source must be str or np.ndarray, got {type(source)}")
+
+        target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
+        file_name = Path(image_path).name if image_path else "unknown.jpg"
+
+        save_ctx = {
+            "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
+            "target_dir": target_dir,
+            "file_name": file_name,
+        }
+        out = self._orchestrator.run(image=image, save_ctx=save_ctx)
+
+        rows = _to_row_items(out.decodes, out.stats)
+        yolo_dets = _to_yolo_det_tuples(out.detections)
+
+        vis_img = image.copy()
+        if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
+            vis_img = self._visualizer.draw_yolo_detections(vis_img, yolo_dets)
+        if self._config.task.mode in {"decode_only", "detect_decode"}:
+            vis_img = self._visualizer.draw(vis_img, out.decodes)
+
+        if self._config.output.show:
+            cv2.imshow("Barcode Result", vis_img)
+            cv2.waitKey(0)
+            cv2.destroyAllWindows()
+
+        if self._config.output.save and target_dir:
+            self._visualizer.save_image(vis_img, image_path or file_name, target_dir)
+            if self._config.output.save_csv and self._config.task.mode in {"decode_only", "detect_decode"}:
+                self._visualizer.save_csv(rows, image_path or file_name, target_dir)
+            if self._config.output.save_csv and self._config.task.mode in {"detect_only", "detect_decode"}:
+                self._visualizer.save_yolo_csv(yolo_dets, image_path or file_name, target_dir, time_stats=out.stats)
+
+        return ScanResult(
+            decodes=out.decodes,
+            detections=out.detections,
+            stats=out.stats,
+            image_path=image_path,
+        )
+
+    def _scan_batch(self, folder_path: str) -> ScanResults:
+        files = _iter_image_files(folder_path)
+        if not files:
+            raise FileNotFoundError(f"未找到可处理图片: {folder_path}")
+
+        target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
+        results = ScanResults()
+        total_files = len(files)
+
+        for idx, fp in enumerate(files, 1):
+            result = self._scan_single(fp)
+            results.results.append(result)
+
+            if self._config.output.show:
+                cv2.waitKey(1)
+
+            if self._config.output.verbose:
+                detect_text = "成功" if result.detections else "N/A"
+                decode_text = "成功" if result.decodes else "失败"
+                print(f"[{idx}/{total_files}] {Path(fp).name} | 定位: {detect_text} | 解码: {decode_text}")
+
+        if self._config.output.show:
+            cv2.destroyAllWindows()
+
+        _write_summary(
+            cfg=self._config,
+            summary=self._summary,
+            target_dir=target_dir,
+            source=folder_path,
+            show_value=self._config.output.show,
+        )
+        return results
+
+    def _scan_camera(self, camera_index: int = 0) -> ScanResults:
+        camera_cfg_path = self._config.task.camera_config_path
+        if not Path(camera_cfg_path).is_absolute():
+            camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
+        camera_cfg = load_camera_config(camera_cfg_path)
+
+        cap = cv2.VideoCapture(int(camera_index), cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            raise RuntimeError(f"无法打开摄像头: {camera_index}")
+
+        target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
+        results = ScanResults()
+        frame_idx = 0
+        quit_ord = ord((camera_cfg.quit_key or "q")[0])
+
+        shown_fps = 0.0
+        fps_ema: Optional[float] = None
+        last_fps_tick = time.perf_counter()
+
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            frame_idx += 1
+
+            frame_name = f"camera_{camera_index}_frame_{frame_idx:06d}.jpg"
+            save_ctx = {
+                "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
+                "target_dir": target_dir,
+                "file_name": frame_name,
+            }
+            out = self._orchestrator.run(image=frame, save_ctx=save_ctx)
+            rows = _to_row_items(out.decodes, out.stats)
+            yolo_dets = _to_yolo_det_tuples(out.detections)
+
+            result = ScanResult(
+                decodes=out.decodes,
+                detections=out.detections,
+                stats=out.stats,
+                image_path=frame_name,
+            )
+            results.results.append(result)
+
+            vis_img = frame.copy()
+            if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
+                vis_img = self._visualizer.draw_yolo_detections(vis_img, yolo_dets)
+            if self._config.task.mode in {"decode_only", "detect_decode"}:
+                vis_img = self._visualizer.draw(vis_img, out.decodes)
+
+            shown_fps, fps_ema, last_fps_tick = _update_fps_counter(shown_fps, fps_ema, last_fps_tick)
+            vis_img = _draw_camera_overlay(
+                vis_img=vis_img,
+                camera_cfg=camera_cfg,
+                mode_name=self._config.task.mode,
+                frame_idx=frame_idx,
+                fps=shown_fps,
+            )
+
+            if camera_cfg.show_window:
+                cv2.imshow(camera_cfg.window_title, vis_img)
+                if cv2.waitKey(1) & 0xFF == quit_ord:
+                    break
+
+            if self._config.output.save and target_dir:
+                if camera_cfg.save_frames:
+                    self._visualizer.save_image(vis_img, frame_name, target_dir)
+                if self._config.output.save_csv:
+                    if self._config.task.mode in {"decode_only", "detect_decode"}:
+                        self._visualizer.save_csv(rows, frame_name, target_dir)
+                    if self._config.task.mode in {"detect_only", "detect_decode"}:
+                        self._visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=out.stats)
+
+            if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
+                break
+
+        cap.release()
+        cv2.destroyAllWindows()
+
+        _write_summary(
+            cfg=self._config,
+            summary=self._summary,
+            target_dir=target_dir,
+            source=f"camera:{camera_index}",
+            show_value=camera_cfg.show_window,
+            total_input_images=frame_idx,
+        )
+        return results

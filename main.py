@@ -1,10 +1,20 @@
-import sys
-import os
+from dd_barcode import BarcodeScanner
 
-# 将 src 目录添加到系统环境变量中，这样 python .\main.py 就能找到 src 下的 dd_barcode 包了
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "src")))
+scanner = BarcodeScanner(
+    # 默认参数位于src\dd_barcode\config\default_configs\config.yaml
+    mode="detect_decode",          # detect_decode | detect_only | decode_only 三种模式
+    # source="camera",                # 摄像头："camera"
+    source="test1.jpg",                        # 支持输入：图片 | 文件夹
+    show=True,
+)
 
-from dd_barcode.cli import main
+result = scanner.scan()
 
-if __name__ == "__main__":
-    sys.exit(main())
+
+if result:
+    print(f"🔴检测到 {len(result.detections)} 个条码框:\n", [(d.bbox, d.score) for d in result.detections])
+    print(f"✅解码到 {len(result)} 个条码:")
+    for code in result:
+        print(f"  [{code.code_type}] {code.text}  @ {code.bbox}")
+else:
+    print("未识别到条码")

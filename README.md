@@ -52,44 +52,31 @@ uv pip install -e .
 > 不要使用 `uv sync`，因为 `uv sync` 会无视当前的 conda 环境，强制在项目目录下创建一个新的 `.venv` 虚拟环境。
 > 后续如果在开发过程中需要安装新的第三方库，同样使用 `uv pip install` 即可。
 
-### 2.4 运行项目
+### 2.4 运行程序
 
-#### 命令行运行
+```python
+from dd_barcode import BarcodeScanner
 
-程序默认读取 `src/dd_barcode/config/default_configs/config.yaml`。
+scanner = BarcodeScanner(
+    # 默认参数位于src\dd_barcode\config\default_configs\config.yaml
+    mode="detect_decode",          # detect_decode | detect_only | decode_only 三种模式
+    # source="camera",                # 摄像头："camera"
+    source="test1.jpg",                        # 支持输入：图片 | 文件夹
+)
+
+result = scanner.scan()
+```
+
+### 2.5 命令行运行
+
+程序默认读取 `src/dd_barcode/config/default_configs/config.yaml`。
 
 ```bash
 dd-barcode
-# 或
-python main.py
 ```
-
-当 `output.save: true` 时，运行结果（图片、CSV 明细、Summary 报表）将保存在 `runs/predict*` 目录下。
-
-### Python API 调用
-
-```python
-import cv2
-from pathlib import Path
-from dd_barcode.config import load_config
-from dd_barcode.core import Orchestrator
-
-# 1. 加载配置
-config = load_config("src/dd_barcode/config/default_configs/config.yaml")
-
-# 2. 初始化编排器
-orchestrator = Orchestrator(config)
-
-# 3. 读图并执行
-image = cv2.imread("test1.jpg")
-result = orchestrator.run(image=image, save_ctx={"image_name": "test1.jpg"})
-
-print(result.decodes)
-```
-
 ## 配置说明
 
-配置文件分为主配置和摄像头专属配置。详见文件内的中文注释。
+配置文件分为主配置和摄像头专属配置。
 
 - **主配置** (`config.yaml`)：控制任务模式、输入源、检测器 (`detector`)、预处理 (`preprocess_decoder`)、解码器 (`decoder`)、组合策略 (`pipeline`) 及输出 (`output`)。
 - **摄像头配置** (`camera.yaml`)：控制摄像头索引、目标 FPS、弹窗显示内容及录像保存策略。
