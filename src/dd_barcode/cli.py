@@ -469,7 +469,10 @@ def _run_camera_mode(
         RuntimeError: 摄像头无法打开时抛出。
     """
 
-    cap = cv2.VideoCapture(int(camera_cfg.camera_index), cv2.CAP_DSHOW)
+    if isinstance(camera_cfg.camera_index, str) and not str(camera_cfg.camera_index).isdigit():
+        cap = cv2.VideoCapture(camera_cfg.camera_index, cv2.CAP_GSTREAMER)
+    else:
+        cap = cv2.VideoCapture(int(camera_cfg.camera_index))
 
     if not cap.isOpened():
         raise RuntimeError(f"无法打开摄像头: {camera_cfg.camera_index}")
@@ -486,7 +489,7 @@ def _run_camera_mode(
     fps_ema = None
     last_fps_tick = time.perf_counter()
     video_writer: Optional[cv2.VideoWriter] = None
-    show_window = bool(camera_cfg.show_window)
+    show_window = bool(cfg.output.show)
 
     q = queue.Queue(maxsize=1)
     stop_event = threading.Event()
@@ -503,7 +506,8 @@ def _run_camera_mode(
             if item is None:
                 break
             frame_idx, frame, read_ms = item
-            frame_name = f"camera_{camera_cfg.camera_index}_frame_{frame_idx:06d}.jpg"
+            safe_cam_id = str(camera_cfg.camera_index).split()[0] if isinstance(camera_cfg.camera_index, str) else camera_cfg.camera_index
+            frame_name = f"camera_{safe_cam_id}_frame_{frame_idx:06d}.jpg"
 
             save_ctx = {
                 "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
@@ -543,7 +547,8 @@ def _run_camera_mode(
             if cfg.output.save and target_dir:
                 if camera_cfg.save_video:
                     if video_writer is None:
-                        default_video_name = f"camera_{camera_cfg.camera_index}_{cfg.task.mode}.mp4"
+                        safe_cam_id = str(camera_cfg.camera_index).split()[0] if isinstance(camera_cfg.camera_index, str) else camera_cfg.camera_index
+                        default_video_name = f"camera_{safe_cam_id}_{cfg.task.mode}.mp4"
                         video_name = camera_cfg.video_name or default_video_name
                         video_path = os.path.join(target_dir, video_name)
                         write_fps = (
@@ -600,7 +605,7 @@ def _run_camera_mode(
         "decodes": all_decode_count,
         "save_dir": target_dir,
         "camera": True,
-        "camera_index": int(camera_cfg.camera_index),
+        "camera_index": camera_cfg.camera_index,
     }
 
 

@@ -1,6 +1,7 @@
 import time
 from pathlib import Path
-from typing import Optional, Union
+from typing import Dict, List, Optional, Union
+import os
 
 import cv2
 import numpy as np
@@ -82,8 +83,9 @@ class BarcodeScanner:
 
         src = source if source is not None else self._config.task.source
 
-        if isinstance(src, int) or src == "camera":
-            camera_index = 0 if src == "camera" else int(src)
+        is_camera_str = isinstance(src, str) and any(kw in src for kw in ["nvarguscamerasrc", "v4l2src", "rtsp://", "http://"])
+        if isinstance(src, int) or src == "camera" or is_camera_str:
+            camera_index = 0 if src == "camera" else src
             return self._scan_camera(camera_index)
 
         p = Path(src)
@@ -173,13 +175,18 @@ class BarcodeScanner:
         )
         return results
 
-    def _scan_camera(self, camera_index: int = 0) -> ScanResults:
+    def _scan_camera(self, camera_index: Union[int, str] = 0) -> ScanResults:
         camera_cfg_path = self._config.task.camera_config_path
         if not Path(camera_cfg_path).is_absolute():
             camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
         camera_cfg = load_camera_config(camera_cfg_path)
 
-        cap = cv2.VideoCapture(int(camera_index), cv2.CAP_DSHOW)
+        if isinstance(camera_index, str) and not camera_index.isdigit():
+            cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)
+        else:
+            # on jetson, cap_dshow will fail, use default
+            cap = cv2.VideoCapture(int(camera_index))
+
         if not cap.isOpened():
             raise RuntimeError(f"无法打开摄像头: {camera_index}")
 
@@ -191,72 +198,92 @@ class BarcodeScanner:
         shown_fps = 0.0
         fps_ema: Optional[float] = None
         last_fps_tick = time.perf_counter()
+        
+        video_writer = None
 
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            frame_idx += 1
-
-            frame_name = f"camera_{camera_index}_frame_{frame_idx:06d}.jpg"
-            save_ctx = {
-                "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
-                "target_dir": target_dir,
-                "file_name": frame_name,
-            }
-            out = self._orchestrator.run(image=frame, save_ctx=save_ctx)
-            rows = _to_row_items(out.decodes, out.stats)
-            yolo_dets = _to_yolo_det_tuples(out.detections)
-
-            result = ScanResult(
-                decodes=out.decodes,
-                detections=out.detections,
-                stats=out.stats,
-                image_path=frame_name,
-            )
-            results.results.append(result)
-
-            vis_img = frame.copy()
-            if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
-                vis_img = self._visualizer.draw_yolo_detections(vis_img, yolo_dets)
-            if self._config.task.mode in {"decode_only", "detect_decode"}:
-                vis_img = self._visualizer.draw(vis_img, out.decodes)
-
-            shown_fps, fps_ema, last_fps_tick = _update_fps_counter(shown_fps, fps_ema, last_fps_tick)
-            vis_img = _draw_camera_overlay(
-                vis_img=vis_img,
-                camera_cfg=camera_cfg,
-                mode_name=self._config.task.mode,
-                frame_idx=frame_idx,
-                fps=shown_fps,
-            )
-
-            if camera_cfg.show_window:
-                cv2.imshow(camera_cfg.window_title, vis_img)
-                if cv2.waitKey(1) & 0xFF == quit_ord:
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok:
                     break
+                frame_idx += 1
 
-            if self._config.output.save and target_dir:
-                if camera_cfg.save_frames:
-                    self._visualizer.save_image(vis_img, frame_name, target_dir)
-                if self._config.output.save_csv:
-                    if self._config.task.mode in {"decode_only", "detect_decode"}:
-                        self._visualizer.save_csv(rows, frame_name, target_dir)
-                    if self._config.task.mode in {"detect_only", "detect_decode"}:
-                        self._visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=out.stats)
+                safe_cam_id = str(camera_index).split()[0] if isinstance(camera_index, str) else camera_index
+                frame_name = f"camera_{safe_cam_id}_frame_{frame_idx:06d}.jpg"
+                save_ctx = {
+                    "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
+                    "target_dir": target_dir,
+                    "file_name": frame_name,
+                }
+                out = self._orchestrator.run(image=frame, save_ctx=save_ctx)
+                rows = _to_row_items(out.decodes, out.stats)
+                yolo_dets = _to_yolo_det_tuples(out.detections)
 
-            if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
-                break
+                result = ScanResult(
+                    decodes=out.decodes,
+                    detections=out.detections,
+                    stats=out.stats,
+                    image_path=frame_name,
+                )
+                results.results.append(result)
 
-        cap.release()
-        cv2.destroyAllWindows()
+                vis_img = frame.copy()
+                if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
+                    vis_img = self._visualizer.draw_yolo_detections(vis_img, yolo_dets)
+                if self._config.task.mode in {"decode_only", "detect_decode"}:
+                    vis_img = self._visualizer.draw(vis_img, out.decodes)
+
+                shown_fps, fps_ema, last_fps_tick = _update_fps_counter(shown_fps, fps_ema, last_fps_tick)
+                vis_img = _draw_camera_overlay(
+                    vis_img=vis_img,
+                    camera_cfg=camera_cfg,
+                    mode_name=self._config.task.mode,
+                    frame_idx=frame_idx,
+                    fps=shown_fps,
+                )
+
+                if self._config.output.show:
+                    cv2.imshow(camera_cfg.window_title, vis_img)
+                    if cv2.waitKey(1) & 0xFF == quit_ord:
+                        break
+
+                if self._config.output.save and target_dir:
+                    if camera_cfg.save_video:
+                        if video_writer is None:
+                            safe_cam_id = str(camera_index).split()[0] if isinstance(camera_index, str) else camera_index
+                            video_name = camera_cfg.video_name or f"camera_{safe_cam_id}_{self._config.task.mode}.mp4"
+                            video_path = os.path.join(target_dir, video_name)
+                            fps = float(camera_cfg.video_fps or camera_cfg.target_fps or 20.0)
+                            fourcc = cv2.VideoWriter_fourcc(*((camera_cfg.video_codec or "mp4v")[:4]))
+                            video_writer = cv2.VideoWriter(video_path, fourcc, max(1.0, fps), (vis_img.shape[1], vis_img.shape[0]))
+                        
+                        if video_writer is not None and video_writer.isOpened():
+                            video_writer.write(vis_img)
+                    elif camera_cfg.save_frames:
+                        self._visualizer.save_image(vis_img, frame_name, target_dir)
+                        
+                    if self._config.output.save_csv:
+                        if self._config.task.mode in {"decode_only", "detect_decode"}:
+                            self._visualizer.save_csv(rows, frame_name, target_dir)
+                        if self._config.task.mode in {"detect_only", "detect_decode"}:
+                            self._visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=out.stats)
+
+                if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
+                    break
+        except KeyboardInterrupt:
+            print("\n[INFO] 接收到中断信号，正在保存录像并退出...")
+        finally:
+            cap.release()
+            if video_writer is not None:
+                video_writer.release()
+            cv2.destroyAllWindows()
 
         _write_summary(
             cfg=self._config,
             summary=self._summary,
             target_dir=target_dir,
             source=f"camera:{camera_index}",
-            show_value=camera_cfg.show_window,
+            show_value=self._config.output.show,
             total_input_images=frame_idx,
         )
         return results

@@ -1,6 +1,6 @@
 """Pydantic 配置模型定义。"""
 
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -85,11 +85,10 @@ class OutputConfig(BaseConfig):
 class CameraConfig(BaseConfig):
     """摄像头模式配置。"""
 
-    camera_index: int = 0
+    camera_index: Union[int, str] = 0
     target_fps: Optional[float] = 30.0
     max_frames: Optional[int] = None
 
-    show_window: bool = True
     window_title: str = "YOLOZXing Modular Camera"
     quit_key: str = "q"
     show_overlay: bool = True
