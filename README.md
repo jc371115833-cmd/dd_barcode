@@ -1,6 +1,8 @@
 # DD-Barcode
 
-定位（YOLO）+解码（ZXing）的二阶段条码检测框架。支持单图、文件夹处理及摄像头实时读码。
+定位（YOLO）+解码（ZXing）的二阶段、多种类条码检测框架。支持单图、文件夹处理及摄像头实时读码。
+
+作者：KingKing
 
 ## 1 功能简介
 
@@ -74,6 +76,7 @@ result = scanner.scan()
 ```bash
 dd-barcode
 ```
+
 ## 配置说明
 
 配置文件分为主配置和摄像头专属配置。
@@ -88,4 +91,11 @@ dd-barcode
 - **扩展检测器**：继承并在 `src/dd_barcode/detectors/` 实现新类，暴露 `detect` 方法，在 `cli.py` 中注册。
 - **扩展解码器**：继承并在 `src/dd_barcode/decoders/` 实现新类，暴露 `decode` 方法，在 `cli.py` 中注册。
 - **扩展预处理**：在 `src/dd_barcode/preprocess/stages.py` 添加新函数，并同步更新 `schema.py`。
+
+## 5 依赖与开源声明
+
+本项目基于以下开源库构建
+
+- [Ultralytics](https://github.com/ultralytics/ultralytics)（[AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE)）
+- [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp)（[Apache 2.0](https://github.com/zxing-cpp/zxing-cpp/blob/master/LICENSE)）
 
