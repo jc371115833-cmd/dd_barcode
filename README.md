@@ -53,6 +53,7 @@ conda install pytorch torchvision pytorch-cuda=12.4 -c pytorch -c nvidia
 
 ```bash
 uv pip install -e .
+# 注：pytorch可能会被覆盖，要重新装一遍
 ```
 
 - 执行后会自动安装 `pyproject.toml` 中列出的所有第三方依赖，同时注册 `dd-barcode` 命令行入口。
