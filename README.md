@@ -10,51 +10,35 @@
 - **配置简单**：通过 YAML 配置文件即可完成所有参数设置，包括图像预处理、检测器、解码器参数
 - **易于扩展**：解耦设计，支持接入自定义检测器和解码器（如Zbar库）
 
-## 快速开始
+## 2 快速开始
 
-要求：Python >= 3.12（目前主要在 Windows 下验证）。
+### 2.1 新建conda环境
 
-### 1. 安装 PyTorch
+```bash
+conda create -n barcode python=3.12
+conda activate barcode
+```
 
-本项目不强制绑定特定版本的 PyTorch。请根据你的硬件自行安装：
+### 2.2 安装 PyTorch
 
 **CPU 版（推荐无独立显卡设备）**
 
 ```bash
-# uv 或 pip
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-
-# Anaconda
 conda install pytorch torchvision cpuonly -c pytorch
 ```
 
-**GPU 版（以 CUDA 12.4 为例）**
+**GPU 版（根据显卡版本选择，以 CUDA 12.4 为例）**
 
 ```bash
-# uv 或 pip
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-
-# Anaconda
 conda install pytorch torchvision pytorch-cuda=12.4 -c pytorch -c nvidia
 ```
 
-### 2. 安装项目依赖
+### 2.3 安装项目依赖
 
-安装完 PyTorch 后，安装剩余依赖（推荐使用 `uv`）：
-
-```bash
-uv venv
-uv pip install -r requirements.txt
-uv pip install -e .
-```
-
-*(注：使用* *`uv pip install`* *避免覆盖刚刚手动安装的 PyTorch)*
-
-使用传统 `pip`：
+安装完 PyTorch 后，安装剩余依赖
 
 ```bash
 pip install -r requirements.txt
-pip install -e .
 ```
 
 ## 快速开始
