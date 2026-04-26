@@ -14,10 +14,15 @@
 
 ## 2 快速开始
 
+```Shell
+git clone https://gitee.com/handsome-monkey/dd_barcode
+cd dd_barcode
+```
+
 ### 2.1 新建conda环境
 
 ```bash
-conda create -n barcode python=3.12
+conda create -n barcode python=3.12 #jetson中用3.10
 conda activate barcode
 ```
 
@@ -39,6 +44,7 @@ conda install pytorch torchvision cpuonly -c pytorch
 
 ```bash
 conda install pytorch torchvision pytorch-cuda=12.4 -c pytorch -c nvidia
+# 注：在Jetson上问ai怎么安装就行
 ```
 
 ### 2.3 安装项目依赖
