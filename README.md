@@ -32,19 +32,54 @@ conda activate barcode
 pip install uv
 ```
 
-### 2.2 安装 PyTorch（使用conda更兼容）
+### 2.2 安装 PyTorch（Jetson / 个人电脑）
 
-**CPU 版（推荐无独立显卡设备）**
+> **⚠️ 重点注意 (Jetson Orin NX/Nano 用户)：**
+>
+> 在 ARM 架构的 Jetson 上，**绝对不能**通过 `pip install torch` 或 `conda install pytorch` 安装！否则将无法使用 GPU（无 CUDA 支持）。
 
-```bash
-conda install pytorch torchvision cpuonly -c pytorch
+**Jetson 专属安装步骤（以 Python 3.10 为例）**
+
+在 Jetson 环境下，直接使用系统自带编译好的 PyTorch 和 Torchvision 是最稳定且不易卡死的方法（因为从源码编译通常会因为内存和环境问题失败）。
+
+假设本机的 Python 3.10 系统环境中已经安装好了对应的 `torch` 和 `torchvision` (例如位于 `/usr/local/lib/python3.10/dist-packages/`)，我们可以直接将其复制到 Conda 环境中。
+
+请在终端执行以下 Python 脚本，完成核心库的拷贝：
+
+```python
+# 终端直接运行 python，或者保存为脚本运行
+import shutil, os
+
+src_dirs = [
+    '/usr/local/lib/python3.10/dist-packages/torch',
+    '/usr/local/lib/python3.10/dist-packages/torchgen',
+    '/usr/local/lib/python3.10/dist-packages/torchvision',
+    '/usr/local/lib/python3.10/dist-packages/torch-2.5.0a0+872d972e41.nv24.8.dist-info',
+    '/usr/local/lib/python3.10/dist-packages/torchvision-0.20.0a0+afc54f7.dist-info'
+]
+
+# 替换为你的 Conda 环境路径
+dest_dir = '/home/jetson/anaconda3/envs/barcode/lib/python3.10/site-packages'
+
+for src in src_dirs:
+    if not os.path.exists(src): continue
+    dest = os.path.join(dest_dir, os.path.basename(src))
+    if os.path.exists(dest):
+        shutil.rmtree(dest) if os.path.isdir(dest) else os.remove(dest)
+    print(f"Copying {src} to {dest}")
+    shutil.copytree(src, dest)
 ```
 
-**GPU 版（根据实际选择，以 CUDA 12.4 为例）**
+> **注意：** 也可以在创建 Conda 环境时，直接使用 `conda create -n barcode python=3.10 --system-site-packages` 来继承系统包，以避免手动拷贝。
+
+**普通个人电脑（Windows / x86 Linux 用户）**
 
 ```bash
+# GPU 版（以 CUDA 12.4 为例）
 conda install pytorch torchvision pytorch-cuda=12.4 -c pytorch -c nvidia
-# 注：在Jetson上问ai怎么安装就行
+
+# CPU 版（推荐无独立显卡设备）
+conda install pytorch torchvision cpuonly -c pytorch
 ```
 
 ### 2.3 安装项目依赖

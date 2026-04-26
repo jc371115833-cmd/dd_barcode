@@ -5,7 +5,7 @@ scanner = BarcodeScanner(
     mode="detect_decode",          # detect_decode | detect_only | decode_only 三种模式
     # source="camera",                # 摄像头："camera"
     source="test1.jpg",                        # 支持输入：图片 | 文件夹
-    show=True,
+    show=False,
 )
 
 result = scanner.scan()
