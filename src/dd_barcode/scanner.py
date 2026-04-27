@@ -36,6 +36,7 @@ class BarcodeScanner:
         config: Optional[Union[str, AppConfig]] = None,
         mode: Optional[str] = None,
         source: Optional[Union[str, int]] = None,
+        max_det: Optional[int] = None,
         show: Optional[bool] = None,
         save: Optional[bool] = None,
         save_dir: Optional[str] = None,
@@ -47,6 +48,7 @@ class BarcodeScanner:
             config: 配置文件路径或 `AppConfig` 实例；为空时加载默认配置。
             mode: 运行模式，可覆盖配置文件中的 `task.mode`。
             source: 默认输入源，可为图片、文件夹、摄像头索引或管道字符串。
+            max_det: YOLO 最多保留的检测框数量，写入 `detector.params.max_det`。
             show: 是否弹窗显示结果。
             save: 是否保存可视化结果和 CSV。
             save_dir: 保存目录。
@@ -69,6 +71,8 @@ class BarcodeScanner:
             self._config.task.mode = mode
         if source is not None:
             self._config.task.source = source
+        if max_det is not None:
+            self._config.detector.params["max_det"] = int(max_det)
         if show is not None:
             self._config.output.show = show
         if save is not None:
@@ -129,7 +133,11 @@ class BarcodeScanner:
 
         return self._scan_single(src)
 
-    def _scan_single(self, source: Union[str, np.ndarray]) -> ScanResult:
+    def _scan_single(
+        self,
+        source: Union[str, np.ndarray],
+        target_dir: Optional[str] = None,
+    ) -> ScanResult:
         """扫描单张图片并返回单图结果对象。"""
 
         if isinstance(source, str):
@@ -141,7 +149,8 @@ class BarcodeScanner:
         else:
             raise TypeError(f"source must be str or np.ndarray, got {type(source)}")
 
-        target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
+        if target_dir is None and self._config.output.save:
+            target_dir = self._visualizer.get_save_dir()
         file_name = Path(image_path).name if image_path else "unknown.jpg"
 
         # save_ctx 会传递给预处理和输出模块，用于命名中间结果文件。
@@ -193,8 +202,8 @@ class BarcodeScanner:
         total_files = len(files)
 
         for idx, fp in enumerate(files, 1):
-            result = self._scan_single(fp)
-            results.results.append(result)
+            result = self._scan_single(fp, target_dir=target_dir)
+            results.append(result)
 
             if self._config.output.show:
                 cv2.waitKey(1)
@@ -232,21 +241,22 @@ class BarcodeScanner:
             # Jetson、RTSP 等场景走字符串视频源，由 OpenCV 的 GStreamer 后端接管。
             cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)
         else:
-            # 普通 USB 摄像头直接按索引打开，跨平台兼容性更好。
-            cap = cv2.VideoCapture(int(camera_index))
+            # Windows 下显式使用 DirectShow，避免 MSMF 抓帧兼容性问题。
+            cap = cv2.VideoCapture(int(camera_index), cv2.CAP_DSHOW)
 
         if not cap.isOpened():
             raise RuntimeError(f"无法打开摄像头: {camera_index}")
 
         target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
-        results = ScanResults()
+        # 实时视频流默认只保留最近一小段结果历史，避免长时间运行时内存持续增长。
+        results = ScanResults(history_limit=200)
         frame_idx = 0
         quit_ord = ord((camera_cfg.quit_key or "q")[0])
 
         shown_fps = 0.0
         fps_ema: Optional[float] = None
         last_fps_tick = time.perf_counter()
-        
+        show_window = bool(self._config.output.show)
         video_writer = None
 
         try:
@@ -274,7 +284,7 @@ class BarcodeScanner:
                     stats=out.stats,
                     image_path=frame_name,
                 )
-                results.results.append(result)
+                results.append(result)
 
                 vis_img = frame.copy()
                 if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
@@ -291,7 +301,7 @@ class BarcodeScanner:
                     fps=shown_fps,
                 )
 
-                if self._config.output.show:
+                if show_window:
                     cv2.imshow(camera_cfg.window_title, vis_img)
                     if cv2.waitKey(1) & 0xFF == quit_ord:
                         break
@@ -325,14 +335,15 @@ class BarcodeScanner:
             cap.release()
             if video_writer is not None:
                 video_writer.release()
-            cv2.destroyAllWindows()
+            if show_window:
+                cv2.destroyAllWindows()
 
         _write_summary(
             cfg=self._config,
             summary=self._summary,
             target_dir=target_dir,
             source=f"camera:{camera_index}",
-            show_value=bool(camera_cfg.show_window and self._config.output.show),
+            show_value=show_window,
             total_input_images=frame_idx,
         )
         return results

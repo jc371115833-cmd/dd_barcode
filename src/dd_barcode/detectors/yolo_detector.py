@@ -57,6 +57,7 @@ class YoloDetector:
         iou_thres = float(self.params.get("iou_thres", 0.45))
         half = bool(self.params.get("half", False))
         imgsz = self.params.get("imgsz", 640)
+        max_det = self.params.get("max_det")
 
         predict_kwargs = {
             "verbose": False,
@@ -65,6 +66,8 @@ class YoloDetector:
             "half": half,
             "imgsz": imgsz,
         }
+        if max_det is not None:
+            predict_kwargs["max_det"] = int(max_det)
         if device is not None:
             predict_kwargs["device"] = device
 
