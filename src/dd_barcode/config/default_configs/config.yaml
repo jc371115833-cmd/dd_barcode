@@ -73,7 +73,7 @@ decoder:
   params:
     symbols: null # 限制候选码制；例如 [QRCODE, DATA_MATRIX]。null 表示不限制，让解码器尝试所有支持类型，默认: null
 
-    multi_scale: true # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
+    multi_scale: false # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
     scales: [0.5, 1.0, 1.5] # 多尺度比例列表；仅 multi_scale=true 时生效。默认: [0.5, 1.0, 1.5]
 
 # ===================执行顺序 5/6：detect+decode 组合策略===================
@@ -95,9 +95,10 @@ pipeline:
 # output 只影响“展示和落盘”，不会改变识别结果本身。
 # 如果只是想快速跑通流程，可以先把 save/show 都关掉。
 output:
-  save: true # 是否保存结果文件；包括可视化图片、CSV、summary 等。默认: false
+  save: true # 是否启用结果落盘总开关；关闭后可视化图片、CSV、summary 等都不会写入磁盘。默认: false
   save_dir: null # 保存目录；null 表示由程序自动创建 runs/predict* 目录。默认: null
   show: false # 是否弹窗显示识别结果；适合本地调试，服务器环境通常关闭。默认: false
+  save_visualization: false # 是否保存可视化图片（带检测框/解码结果的图片）；默认: true
   save_csv: true # 是否保存结构化 CSV 文件，如 result.csv / yolo_detections.csv。默认: true
   save_summary: true # 是否生成 summary.txt 汇总文件，用于查看成功率、数量和耗时统计。默认: true
   save_preprocess_steps: false # 是否保存每一步 decoder 预处理的中间结果图，便于调参排查。默认: false

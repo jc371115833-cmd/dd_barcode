@@ -77,6 +77,7 @@ class OutputConfig(BaseConfig):
     save: bool = False
     save_dir: Optional[str] = None
     show: bool = False
+    save_visualization: bool = True
     save_csv: bool = True
     save_summary: bool = True
     save_preprocess_steps: bool = False

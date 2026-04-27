@@ -419,7 +419,8 @@ def _run_image_mode(
             cv2.imshow("Barcode Result", vis_img)
             cv2.waitKey(1)
         if cfg.output.save and target_dir:
-            visualizer.save_image(vis_img, fp, target_dir)
+            if cfg.output.save_visualization:
+                visualizer.save_image(vis_img, fp, target_dir)
             if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                 visualizer.save_csv(rows, fp, target_dir)
             if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
@@ -565,7 +566,8 @@ def _run_camera_mode(
                     if video_writer is not None:
                         video_writer.write(vis_img)
                 elif camera_cfg.save_frames:
-                    visualizer.save_image(vis_img, frame_name, target_dir)
+                    if cfg.output.save_visualization:
+                        visualizer.save_image(vis_img, frame_name, target_dir)
 
                 if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                     visualizer.save_csv(rows, frame_name, target_dir)

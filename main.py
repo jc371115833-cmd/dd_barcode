@@ -8,10 +8,10 @@ from dd_barcode.results import ScanResults
 scanner = BarcodeScanner(
     # 默认参数位于src\dd_barcode\config\default_configs\config.yaml
     mode="detect_decode",          # detect_decode | detect_only | decode_only 三种模式
-    source="camera",                # 摄像头："camera"
-    # source="C:/Users/ROG/Desktop/二维码数据集/最终数据集/merged_code10532_single/val/images",                        # 支持输入：图片 | 文件夹
-    max_det=10,                     # 可选：覆盖 config.yaml 中 detector.params.max_det
-    show=True,
+    # source="camera",                # 摄像头："camera"
+    source="C:/Users/ROG/Desktop/二维码数据集/最终数据集/merged_code10532_single/val/images",                        # 支持输入：图片 | 文件夹
+    max_det=1,                     # 可选：覆盖 config.yaml 中 detector.params.max_det
+    show=False,
 )
 
 result = scanner.scan()

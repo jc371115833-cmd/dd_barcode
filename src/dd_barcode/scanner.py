@@ -177,7 +177,8 @@ class BarcodeScanner:
             cv2.destroyAllWindows()
 
         if self._config.output.save and target_dir:
-            self._visualizer.save_image(vis_img, image_path or file_name, target_dir)
+            if self._config.output.save_visualization:
+                self._visualizer.save_image(vis_img, image_path or file_name, target_dir)
             if self._config.output.save_csv and self._config.task.mode in {"decode_only", "detect_decode"}:
                 self._visualizer.save_csv(rows, image_path or file_name, target_dir)
             if self._config.output.save_csv and self._config.task.mode in {"detect_only", "detect_decode"}:
@@ -318,7 +319,8 @@ class BarcodeScanner:
                         if video_writer is not None and video_writer.isOpened():
                             video_writer.write(vis_img)
                     elif camera_cfg.save_frames:
-                        self._visualizer.save_image(vis_img, frame_name, target_dir)
+                        if self._config.output.save_visualization:
+                            self._visualizer.save_image(vis_img, frame_name, target_dir)
                         
                     if self._config.output.save_csv:
                         if self._config.task.mode in {"decode_only", "detect_decode"}:
