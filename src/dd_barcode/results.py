@@ -55,10 +55,6 @@ class ScanResults:
     """多张图像或多帧视频的结果集合。"""
 
     results: List[ScanResult] = field(default_factory=list)
-    history_limit: Optional[int] = None
-    _total_images: int = 0
-    _total_codes: int = 0
-    _total_detections: int = 0
 
     @property
     def all_codes(self) -> List[str]:
@@ -68,49 +64,22 @@ class ScanResults:
     @property
     def total_codes(self) -> int:
         """统计总共解码到多少个条码。"""
-        if self._total_images > 0:
-            return self._total_codes
         return sum(len(r) for r in self.results)
 
     @property
     def total_detections(self) -> int:
         """统计总共检测到多少个候选框。"""
-        if self._total_images > 0:
-            return self._total_detections
         return sum(len(r.detections) for r in self.results)
-
-    @property
-    def total_images(self) -> int:
-        """统计总共处理过多少张图片/帧。"""
-        if self._total_images > 0:
-            return self._total_images
-        return len(self.results)
-
-    def append(self, result: ScanResult) -> None:
-        """追加一条结果，并维护累计统计与历史上限。"""
-
-        self._total_images += 1
-        self._total_codes += len(result)
-        self._total_detections += len(result.detections)
-
-        if self.history_limit == 0:
-            return
-
-        self.results.append(result)
-        if self.history_limit is not None and self.history_limit > 0:
-            overflow = len(self.results) - self.history_limit
-            if overflow > 0:
-                del self.results[:overflow]
 
     def __iter__(self) -> Iterator[ScanResult]:
         """允许直接 `for img_result in results` 遍历每张图结果。"""
         return iter(self.results)
 
     def __len__(self) -> int:
-        return self.total_images
+        return len(self.results)
 
     def __bool__(self) -> bool:
-        return bool(self.total_codes or self.total_detections or self.results)
+        return any(bool(r) for r in self.results)
 
     def __getitem__(self, index: int) -> ScanResult:
         return self.results[index]
@@ -118,11 +87,9 @@ class ScanResults:
     def summary(self) -> Dict[str, Any]:
         """返回适合打印、日志记录或转 JSON 的简要统计信息。"""
         return {
-            "images": self.total_images,
+            "images": len(self.results),
             "total_codes": self.total_codes,
             "total_detections": self.total_detections,
-            "stored_history": len(self.results),
-            "history_limit": self.history_limit,
             "per_image": [
                 {
                     "path": r.image_path,
@@ -134,4 +101,4 @@ class ScanResults:
         }
 
     def __repr__(self) -> str:
-        return f"ScanResults(images={self.total_images}, codes={self.total_codes})"
+        return f"ScanResults(images={len(self.results)}, codes={self.total_codes})"

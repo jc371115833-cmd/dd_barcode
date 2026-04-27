@@ -7,23 +7,16 @@ from dd_barcode import BarcodeScanner
 # 如果你使用的是 USB 摄像头，可以把 source 改成 `0` / `1`，
 # 或者改成下面这种 V4L2 管道：
 # gstreamer_pipeline = "v4l2src device=/dev/video0 ! video/x-raw, width=640, height=480, framerate=30/1 ! videoconvert ! appsink"
-JETSON_WIDTH = 1280
-JETSON_HEIGHT = 720
-JETSON_FPS = 60
-
 gstreamer_pipeline = (
     "nvarguscamerasrc ! "
-    f"video/x-raw(memory:NVMM), width=(int){JETSON_WIDTH}, height=(int){JETSON_HEIGHT}, format=(string)NV12, framerate=(fraction){JETSON_FPS}/1 ! "
+    "video/x-raw(memory:NVMM), width=(int)1280, height=(int)720, format=(string)NV12, framerate=(fraction)30/1 ! "
     "nvvidconv flip-method=0 ! "
-    f"video/x-raw, width=(int){JETSON_WIDTH}, height=(int){JETSON_HEIGHT}, format=(string)BGRx ! "
+    "video/x-raw, width=(int)1280, height=(int)720, format=(string)BGRx ! "
     "videoconvert ! "
-    "video/x-raw, format=(string)BGR ! appsink max-buffers=1 drop=true sync=false"
+    "video/x-raw, format=(string)BGR ! appsink drop=true sync=false"
 )
 
-print(
-    f"正在尝试使用 GStreamer 管道打开 Jetson 摄像头: "
-    f"{JETSON_WIDTH}x{JETSON_HEIGHT} @ {JETSON_FPS} FPS\n{gstreamer_pipeline}"
-)
+print(f"正在尝试使用 GStreamer 管道打开 Jetson 摄像头: \n{gstreamer_pipeline}")
 
 # 初始化扫描器并启动摄像头模式。
 # 注意：如果在远程 SSH、Docker 或没有桌面的环境里运行，
@@ -37,6 +30,5 @@ scanner = BarcodeScanner(
 
 result = scanner.scan()
 
-# 摄像头模式下按 `q` 退出后才会返回结果并打印汇总。
-print("摄像头已退出，汇总如下：")
+# 摄像头模式下返回的是 ScanResults，里面按“帧”保存结果。
 print(result.summary())

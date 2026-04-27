@@ -2,8 +2,6 @@
 
 from typing import Any, Dict, List
 
-import numpy as np
-
 from dd_barcode.core.entities import Detection
 
 
@@ -11,7 +9,6 @@ class YoloDetector:
     """基于 Ultralytics YOLO 的检测器实现。"""
 
     _model_cache: Dict[str, Any] = {}
-    _warmup_cache: set[str] = set()
 
     def __init__(self, params: Dict[str, Any] | None = None) -> None:
         """初始化检测器并按需预热模型。
@@ -104,42 +101,6 @@ class YoloDetector:
                 )
             )
         return detections
-
-    def warmup(self) -> None:
-        """执行一次空图预热，避免首帧推理时集中触发 CUDA 初始化。"""
-
-        weights = str(self.params.get("weights", "")).strip()
-        if not weights:
-            return
-
-        device = self.params.get("device")
-        half = bool(self.params.get("half", False))
-        imgsz = self.params.get("imgsz", 640)
-        max_det = self.params.get("max_det")
-
-        if isinstance(imgsz, (list, tuple)) and len(imgsz) >= 2:
-            warmup_h, warmup_w = int(imgsz[0]), int(imgsz[1])
-        else:
-            warmup_h = warmup_w = int(imgsz)
-
-        cache_key = f"{weights}_{device}_{warmup_w}x{warmup_h}_{half}"
-        if cache_key in self._warmup_cache:
-            return
-
-        model = self._get_model(weights, device)
-        warmup_image = np.zeros((warmup_h, warmup_w, 3), dtype=np.uint8)
-        predict_kwargs = {
-            "verbose": False,
-            "imgsz": imgsz,
-            "half": half,
-        }
-        if max_det is not None:
-            predict_kwargs["max_det"] = int(max_det)
-        if device is not None:
-            predict_kwargs["device"] = device
-
-        model(warmup_image, **predict_kwargs)
-        self._warmup_cache.add(cache_key)
 
     @classmethod
     def _get_model(cls, weights: str, device: str | None = None):

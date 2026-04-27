@@ -203,7 +203,7 @@ class BarcodeScanner:
 
         for idx, fp in enumerate(files, 1):
             result = self._scan_single(fp, target_dir=target_dir)
-            results.append(result)
+            results.results.append(result)
 
             if self._config.output.show:
                 cv2.waitKey(1)
@@ -237,11 +237,6 @@ class BarcodeScanner:
             camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
         camera_cfg = load_camera_config(camera_cfg_path)
 
-        # 先完成模型预热，避免打开相机后首帧推理阻塞太久，导致 Jetson 侧采集缓冲堆积。
-        detector = getattr(self._orchestrator, "detector", None)
-        if detector is not None and hasattr(detector, "warmup"):
-            detector.warmup()
-
         if isinstance(camera_index, str) and not camera_index.isdigit():
             # Jetson、RTSP 等场景走字符串视频源，由 OpenCV 的 GStreamer 后端接管。
             cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)
@@ -253,8 +248,7 @@ class BarcodeScanner:
             raise RuntimeError(f"无法打开摄像头: {camera_index}")
 
         target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
-        # 实时视频流默认只保留最近一小段结果历史，避免长时间运行时内存持续增长。
-        results = ScanResults(history_limit=200)
+        results = ScanResults()
         frame_idx = 0
         quit_ord = ord((camera_cfg.quit_key or "q")[0])
 
@@ -289,7 +283,7 @@ class BarcodeScanner:
                     stats=out.stats,
                     image_path=frame_name,
                 )
-                results.append(result)
+                results.results.append(result)
 
                 vis_img = frame.copy()
                 if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
