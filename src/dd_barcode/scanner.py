@@ -237,6 +237,11 @@ class BarcodeScanner:
             camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
         camera_cfg = load_camera_config(camera_cfg_path)
 
+        # 先完成模型预热，避免打开相机后首帧推理阻塞太久，导致 Jetson 侧采集缓冲堆积。
+        detector = getattr(self._orchestrator, "detector", None)
+        if detector is not None and hasattr(detector, "warmup"):
+            detector.warmup()
+
         if isinstance(camera_index, str) and not camera_index.isdigit():
             # Jetson、RTSP 等场景走字符串视频源，由 OpenCV 的 GStreamer 后端接管。
             cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)

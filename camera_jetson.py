@@ -17,7 +17,7 @@ gstreamer_pipeline = (
     "nvvidconv flip-method=0 ! "
     f"video/x-raw, width=(int){JETSON_WIDTH}, height=(int){JETSON_HEIGHT}, format=(string)BGRx ! "
     "videoconvert ! "
-    "video/x-raw, format=(string)BGR ! appsink drop=true sync=false"
+    "video/x-raw, format=(string)BGR ! appsink max-buffers=1 drop=true sync=false"
 )
 
 print(
