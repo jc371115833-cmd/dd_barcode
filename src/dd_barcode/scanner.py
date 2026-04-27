@@ -1,7 +1,16 @@
+"""面向用户的高层扫描入口。
+
+`BarcodeScanner` 的目标是提供类似 ultralytics 的极简调用体验：
+
+- `scanner("test.jpg")` 扫描单张图片
+- `scanner.scan("images/")` 批量扫描文件夹
+- `scanner.scan(0)` 或传入 GStreamer 管道做摄像头实时读码
+"""
+
+import os
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Union
-import os
+from typing import Optional, Union
 
 import cv2
 import numpy as np
@@ -16,6 +25,12 @@ _DEFAULT_CONFIG_DIR = Path(__file__).parent / "config" / "default_configs"
 
 
 class BarcodeScanner:
+    """对外暴露的统一扫描入口。
+
+    这个类把配置加载、插件注册、Orchestrator 调度、结果可视化与保存
+    都封装起来，调用方只需要关心输入源和返回结果。
+    """
+
     def __init__(
         self,
         config: Optional[Union[str, AppConfig]] = None,
@@ -26,6 +41,19 @@ class BarcodeScanner:
         save_dir: Optional[str] = None,
         verbose: Optional[bool] = None,
     ):
+        """初始化扫描器。
+
+        Args:
+            config: 配置文件路径或 `AppConfig` 实例；为空时加载默认配置。
+            mode: 运行模式，可覆盖配置文件中的 `task.mode`。
+            source: 默认输入源，可为图片、文件夹、摄像头索引或管道字符串。
+            show: 是否弹窗显示结果。
+            save: 是否保存可视化结果和 CSV。
+            save_dir: 保存目录。
+            verbose: 是否打印批处理进度。
+        """
+
+        # 先注册内置 detector / decoder，后续 Orchestrator 才能正常按名字构建。
         _register_builtin_plugins()
 
         if config is None:
@@ -58,6 +86,8 @@ class BarcodeScanner:
         self,
         source: Union[str, np.ndarray],
     ) -> ScanResult:
+        """让实例可像函数一样直接调用，默认处理单张图像。"""
+
         return self._scan_single(source)
 
     def scan(
@@ -69,6 +99,8 @@ class BarcodeScanner:
         save_dir: Optional[str] = None,
         verbose: Optional[bool] = None,
     ) -> Union[ScanResult, ScanResults]:
+        """按输入源类型自动分发到单图、文件夹或摄像头模式。"""
+
         if mode is not None:
             self._config.task.mode = mode
             self._orchestrator = Orchestrator(self._config)
@@ -78,11 +110,14 @@ class BarcodeScanner:
             self._config.output.save = save
         if save_dir is not None:
             self._config.output.save_dir = save_dir
+            self._visualizer.save_dir = save_dir
         if verbose is not None:
             self._config.output.verbose = verbose
 
         src = source if source is not None else self._config.task.source
 
+        # 既支持整数摄像头索引，也支持 "camera" 约定值，以及
+        # Jetson / RTSP / HTTP 等字符串视频源。
         is_camera_str = isinstance(src, str) and any(kw in src for kw in ["nvarguscamerasrc", "v4l2src", "rtsp://", "http://"])
         if isinstance(src, int) or src == "camera" or is_camera_str:
             camera_index = 0 if src == "camera" else src
@@ -95,6 +130,8 @@ class BarcodeScanner:
         return self._scan_single(src)
 
     def _scan_single(self, source: Union[str, np.ndarray]) -> ScanResult:
+        """扫描单张图片并返回单图结果对象。"""
+
         if isinstance(source, str):
             image_path = str(source)
             image = _imread_unicode(image_path)
@@ -107,6 +144,7 @@ class BarcodeScanner:
         target_dir = self._visualizer.get_save_dir() if self._config.output.save else None
         file_name = Path(image_path).name if image_path else "unknown.jpg"
 
+        # save_ctx 会传递给预处理和输出模块，用于命名中间结果文件。
         save_ctx = {
             "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
             "target_dir": target_dir,
@@ -114,6 +152,7 @@ class BarcodeScanner:
         }
         out = self._orchestrator.run(image=image, save_ctx=save_ctx)
 
+        # 为保存 CSV / 绘制检测框准备扁平化数据。
         rows = _to_row_items(out.decodes, out.stats)
         yolo_dets = _to_yolo_det_tuples(out.detections)
 
@@ -143,6 +182,8 @@ class BarcodeScanner:
         )
 
     def _scan_batch(self, folder_path: str) -> ScanResults:
+        """扫描文件夹中的所有图片，并返回批量结果对象。"""
+
         files = _iter_image_files(folder_path)
         if not files:
             raise FileNotFoundError(f"未找到可处理图片: {folder_path}")
@@ -176,15 +217,22 @@ class BarcodeScanner:
         return results
 
     def _scan_camera(self, camera_index: Union[int, str] = 0) -> ScanResults:
+        """执行摄像头/视频流扫描。
+
+        `camera_index` 既可以是普通整数索引，也可以是 GStreamer/RTSP 等
+        字符串视频源。
+        """
+
         camera_cfg_path = self._config.task.camera_config_path
         if not Path(camera_cfg_path).is_absolute():
             camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
         camera_cfg = load_camera_config(camera_cfg_path)
 
         if isinstance(camera_index, str) and not camera_index.isdigit():
+            # Jetson、RTSP 等场景走字符串视频源，由 OpenCV 的 GStreamer 后端接管。
             cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)
         else:
-            # on jetson, cap_dshow will fail, use default
+            # 普通 USB 摄像头直接按索引打开，跨平台兼容性更好。
             cap = cv2.VideoCapture(int(camera_index))
 
         if not cap.isOpened():
@@ -208,6 +256,7 @@ class BarcodeScanner:
                     break
                 frame_idx += 1
 
+                # 管道字符串很长，不适合直接放进文件名，这里做一个安全简化。
                 safe_cam_id = str(camera_index).split()[0] if isinstance(camera_index, str) else camera_index
                 frame_name = f"camera_{safe_cam_id}_frame_{frame_idx:06d}.jpg"
                 save_ctx = {
@@ -283,7 +332,7 @@ class BarcodeScanner:
             summary=self._summary,
             target_dir=target_dir,
             source=f"camera:{camera_index}",
-            show_value=self._config.output.show,
+            show_value=bool(camera_cfg.show_window and self._config.output.show),
             total_input_images=frame_idx,
         )
         return results
