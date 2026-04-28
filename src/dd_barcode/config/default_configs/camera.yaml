@@ -15,7 +15,7 @@ show_frame_index: true # 是否在 overlay 中显示当前处理到第几帧，�
 
 # ===================Camera 配置 3/3：保存参数===================
 # 这一段控制“摄像头结果是否额外保存到磁盘”。
-save_video: true # 当主配置 output.save=true 时，是否把摄像头结果保存为视频文件；默认: true
+save_video: false # 当主配置 output.save=true 时，是否把摄像头结果保存为视频文件；默认: true
 video_name: null # 输出视频文件名；null 表示程序按运行模式和时间自动命名，默认: null
 video_codec: "mp4v" # 视频编码 fourcc；常见可选值如 mp4v、XVID。实际可用值取决于本机 OpenCV/系统编码器支持，默认: mp4v
 video_fps: null # 输出视频帧率；null 时优先使用 target_fps，若 target_fps 也不可用则回退到 20，默认: null

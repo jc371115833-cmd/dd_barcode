@@ -368,19 +368,44 @@ def _run_image_mode(
     all_detect_count = 0
 
     total_files = len(files)
-    q = queue.Queue(maxsize=2)
-    prefetch_thread = threading.Thread(
-        target=_image_prefetch_worker,
-        args=(files, q),
-        daemon=True,
-    )
-    prefetch_thread.start()
+    queue_size = cfg.task.image_prefetch_queue_size
+    if queue_size > 0:
+        q = queue.Queue(maxsize=queue_size)
+        prefetch_thread = threading.Thread(
+            target=_image_prefetch_worker,
+            args=(files, q),
+            daemon=True,
+        )
+        prefetch_thread.start()
+        def get_next_item():
+            t0 = time.perf_counter()
+            item = q.get()
+            wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+            if item is None:
+                return None
+            return item + (wait_ms,)
+    else:
+        file_iter = enumerate(files, 1)
+        def get_next_item():
+            try:
+                idx, fp = next(file_iter)
+                t0 = time.perf_counter()
+                try:
+                    img = _imread_unicode(fp)
+                except Exception as e:
+                    print(f"读取图片失败跳过: {fp}, {e}")
+                    return get_next_item()
+                read_ms = round((time.perf_counter() - t0) * 1000, 2)
+                # 单线程下，等待时间就是读取时间
+                return (idx, fp, img, read_ms, read_ms)
+            except StopIteration:
+                return None
 
     while True:
-        item = q.get()
+        item = get_next_item()
         if item is None:
             break
-        idx, fp, img, read_ms = item
+        idx, fp, img, read_ms, wait_ms = item
 
         save_ctx = {
             "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
@@ -390,7 +415,9 @@ def _run_image_mode(
         out = orchestrator.run(image=img, save_ctx=save_ctx)
         stats = dict(out.stats)
         stats["read_img_ms"] = read_ms
-        stats["total_ms"] = round(read_ms + stats.get("total_ms", 0.0), 2)
+        stats["wait_img_ms"] = wait_ms
+        # 实际耗时 = 等待时间 + 推理时间
+        stats["total_ms"] = round(wait_ms + stats.get("total_ms", 0.0), 2)
 
         rows = _to_row_items(out.decodes, stats)
         yolo_dets = _to_yolo_det_tuples(out.detections)
@@ -426,7 +453,8 @@ def _run_image_mode(
             if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
                 visualizer.save_yolo_csv(yolo_dets, fp, target_dir, time_stats=stats)
 
-    prefetch_thread.join(timeout=1.0)
+    if queue_size > 0:
+        prefetch_thread.join(timeout=1.0)
 
     if cfg.output.show:
         cv2.destroyAllWindows()
@@ -492,21 +520,58 @@ def _run_camera_mode(
     video_writer: Optional[cv2.VideoWriter] = None
     show_window = bool(cfg.output.show)
 
-    q = queue.Queue(maxsize=1)
-    stop_event = threading.Event()
-    prefetch_thread = threading.Thread(
-        target=_camera_prefetch_worker,
-        args=(cap, q, camera_cfg, stop_event),
-        daemon=True,
-    )
-    prefetch_thread.start()
+    queue_size = cfg.task.camera_prefetch_queue_size
+    if queue_size > 0:
+        q = queue.Queue(maxsize=queue_size)
+        stop_event = threading.Event()
+        prefetch_thread = threading.Thread(
+            target=_camera_prefetch_worker,
+            args=(cap, q, camera_cfg, stop_event),
+            daemon=True,
+        )
+        prefetch_thread.start()
+        def get_next_frame():
+            t0 = time.perf_counter()
+            item = q.get()
+            wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+            if item is None:
+                return None
+            return item + (wait_ms,)
+    else:
+        frame_interval = (
+            (1.0 / float(camera_cfg.target_fps))
+            if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
+            else 0.0
+        )
+        next_frame_ts = time.perf_counter()
+        frame_counter = [0]
+        stop_event = threading.Event()
+        
+        def get_next_frame():
+            if frame_interval > 0:
+                now = time.perf_counter()
+                nonlocal next_frame_ts
+                if now < next_frame_ts:
+                    time.sleep(next_frame_ts - now)
+                next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
+
+            t0 = time.perf_counter()
+            ok, frame = cap.read()
+            read_ms = round((time.perf_counter() - t0) * 1000, 2)
+            
+            if not ok:
+                return None
+                
+            frame_counter[0] += 1
+            # 单线程下，等待时间就是读取时间
+            return (frame_counter[0], frame, read_ms, read_ms)
 
     try:
         while True:
-            item = q.get()
+            item = get_next_frame()
             if item is None:
                 break
-            frame_idx, frame, read_ms = item
+            frame_idx, frame, read_ms, wait_ms = item
             safe_cam_id = str(camera_cfg.camera_index).split()[0] if isinstance(camera_cfg.camera_index, str) else camera_cfg.camera_index
             frame_name = f"camera_{safe_cam_id}_frame_{frame_idx:06d}.jpg"
 
@@ -519,6 +584,8 @@ def _run_camera_mode(
 
             stats = dict(out.stats)
             stats["read_img_ms"] = read_ms
+            stats["wait_img_ms"] = wait_ms
+            stats["total_ms"] = round(wait_ms + stats.get("total_ms", 0.0), 2)
             rows = _to_row_items(out.decodes, stats)
             yolo_dets = _to_yolo_det_tuples(out.detections)
             all_detect_count += len(yolo_dets)
@@ -579,13 +646,14 @@ def _run_camera_mode(
                 break
     finally:
         stop_event.set()
-        while not q.empty():
-            try:
-                q.get_nowait()
-            except queue.Empty:
-                break
-
-        prefetch_thread.join(timeout=1.0)
+        if queue_size > 0:
+            while not q.empty():
+                try:
+                    q.get_nowait()
+                except queue.Empty:
+                    break
+            prefetch_thread.join(timeout=1.0)
+            
         cap.release()
         if video_writer is not None:
             video_writer.release()

@@ -9,9 +9,11 @@ task:
   # 3. camera，表示读取摄像头
   # 默认值为 test.jpg。下面保留几个常见示例，按需取消注释即可。
   # source: camera
-  source: test1.jpg
+  # source: ../datasets/merged_code10532_single/val/images
   # source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
   camera_config_path: camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
+  image_prefetch_queue_size: 6 # 图片/文件夹模式的后台预读队列长度，值越大内存占用越大，默认: 2
+  camera_prefetch_queue_size: 1 # 摄像头模式的后台预读队列长度，一般为1以避免画面延迟，默认: 1
 
 # ===================执行顺序 2/6：Detector（定位）===================
 # detector 只负责“找框”，也就是定位条码/二维码大致位置。

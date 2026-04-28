@@ -26,6 +26,8 @@ class TaskConfig(BaseConfig):
     mode: Literal["detect_only", "decode_only", "detect_decode"] = "detect_decode"
     source: str = "test.jpg"
     camera_config_path: str = "camera.yaml"
+    image_prefetch_queue_size: int = 2
+    camera_prefetch_queue_size: int = 1
 
 
 class DetectorConfig(BaseConfig):

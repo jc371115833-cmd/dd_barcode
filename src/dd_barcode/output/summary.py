@@ -57,6 +57,7 @@ class SummaryReporter:
                         "success": False,
                         "total_ms": self._to_float(row.get("Total Time(ms)")),
                         "read_ms": self._to_float(row.get("Read Time(ms)")),
+                        "wait_ms": self._to_float(row.get("Wait Time(ms)")),
                         "pre_ms": self._to_float(row.get("Preprocess Time(ms)")),
                         "pre_dec_ms": self._to_float(row.get("Preprocess Decoder Time(ms)")),
                         "det_ms": self._to_float(row.get("Detect Time(ms)")),
@@ -96,6 +97,7 @@ class SummaryReporter:
 
         all_items = list(per_image.values())
         avg_read_ms = _avg(all_items, "read_ms")
+        avg_wait_ms = _avg(all_items, "wait_ms")
         avg_pre_ms = _avg(all_items, "pre_ms")
         avg_pre_dec_ms = _avg(all_items, "pre_dec_ms")
         avg_det_ms = _avg(all_items, "det_ms")
@@ -117,6 +119,7 @@ class SummaryReporter:
             f.write(f"解码率: {round(success_rate, 2)}%\n\n")
             f.write("[时间统计]\n")
             f.write(f"全部图片平均时间 - Read Time(ms): {avg_read_ms}\n")
+            f.write(f"全部图片平均时间 - Wait Time(ms): {avg_wait_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Time(ms): {avg_pre_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Decoder Time(ms): {avg_pre_dec_ms}\n")
             f.write(f"全部图片平均时间 - Detect Time(ms): {avg_det_ms}\n")
@@ -188,6 +191,7 @@ class SummaryReporter:
                         "det_count": 0,
                         "total_ms": self._to_float(row.get("Total Time(ms)")),
                         "read_ms": self._to_float(row.get("Read Time(ms)")),
+                        "wait_ms": self._to_float(row.get("Wait Time(ms)")),
                         "pre_ms": self._to_float(row.get("Preprocess Time(ms)")),
                         "pre_dec_ms": self._to_float(row.get("Preprocess Decoder Time(ms)")),
                         "det_ms": self._to_float(row.get("Detect Time(ms)")),
@@ -226,6 +230,7 @@ class SummaryReporter:
             return round(sum(float(x.get(key, 0.0)) for x in items) / len(items), 2)
 
         avg_read_ms = _avg(all_items, "read_ms")
+        avg_wait_ms = _avg(all_items, "wait_ms")
         avg_pre_ms = _avg(all_items, "pre_ms")
         avg_pre_dec_ms = _avg(all_items, "pre_dec_ms")
         avg_det_ms = _avg(all_items, "det_ms")
@@ -249,6 +254,7 @@ class SummaryReporter:
             f.write(f"平均检测置信度: {avg_conf}\n\n")
             f.write("[时间统计]\n")
             f.write(f"全部图片平均时间 - Read Time(ms): {avg_read_ms}\n")
+            f.write(f"全部图片平均时间 - Wait Time(ms): {avg_wait_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Time(ms): {avg_pre_ms}\n")
             f.write(f"全部图片平均时间 - Preprocess Decoder Time(ms): {avg_pre_dec_ms}\n")
             f.write(f"全部图片平均时间 - Detect Time(ms): {avg_det_ms}\n")

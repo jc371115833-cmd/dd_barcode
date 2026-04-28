@@ -8,6 +8,8 @@
 """
 
 import os
+import queue
+import threading
 import time
 from pathlib import Path
 from typing import Optional, Union
@@ -15,7 +17,7 @@ from typing import Optional, Union
 import cv2
 import numpy as np
 
-from .cli import _register_builtin_plugins, _imread_unicode, _iter_image_files, _to_row_items, _to_yolo_det_tuples, _draw_camera_overlay, _update_fps_counter, _write_summary
+from .cli import _register_builtin_plugins, _imread_unicode, _iter_image_files, _to_row_items, _to_yolo_det_tuples, _draw_camera_overlay, _update_fps_counter, _write_summary, _image_prefetch_worker, _camera_prefetch_worker
 from .config import AppConfig, load_camera_config, load_config
 from .core import Orchestrator
 from .output import SummaryReporter, Visualizer
@@ -41,6 +43,8 @@ class BarcodeScanner:
         save: Optional[bool] = None,
         save_dir: Optional[str] = None,
         verbose: Optional[bool] = None,
+        image_prefetch_queue_size: Optional[int] = None,
+        camera_prefetch_queue_size: Optional[int] = None,
     ):
         """初始化扫描器。
 
@@ -81,6 +85,10 @@ class BarcodeScanner:
             self._config.output.save_dir = save_dir
         if verbose is not None:
             self._config.output.verbose = verbose
+        if image_prefetch_queue_size is not None:
+            self._config.task.image_prefetch_queue_size = int(image_prefetch_queue_size)
+        if camera_prefetch_queue_size is not None:
+            self._config.task.camera_prefetch_queue_size = int(camera_prefetch_queue_size)
 
         self._orchestrator = Orchestrator(self._config)
         self._visualizer = Visualizer(draw_text=True, save_dir=self._config.output.save_dir)
@@ -140,9 +148,12 @@ class BarcodeScanner:
     ) -> ScanResult:
         """扫描单张图片并返回单图结果对象。"""
 
+        read_img_ms = 0.0
         if isinstance(source, str):
             image_path = str(source)
+            t0 = time.perf_counter()
             image = _imread_unicode(image_path)
+            read_img_ms = round((time.perf_counter() - t0) * 1000, 2)
         elif isinstance(source, np.ndarray):
             image_path = None
             image = source
@@ -160,6 +171,8 @@ class BarcodeScanner:
             "file_name": file_name,
         }
         out = self._orchestrator.run(image=image, save_ctx=save_ctx)
+        out.stats["read_img_ms"] = read_img_ms
+        out.stats["total_ms"] = round(out.stats.get("total_ms", 0.0) + read_img_ms, 2)
 
         # 为保存 CSV / 绘制检测框准备扁平化数据。
         rows = _to_row_items(out.decodes, out.stats)
@@ -202,17 +215,92 @@ class BarcodeScanner:
         results = ScanResults()
         total_files = len(files)
 
-        for idx, fp in enumerate(files, 1):
-            result = self._scan_single(fp, target_dir=target_dir)
+        queue_size = self._config.task.image_prefetch_queue_size
+        if queue_size > 0:
+            q = queue.Queue(maxsize=queue_size)
+            prefetch_thread = threading.Thread(
+                target=_image_prefetch_worker,
+                args=(files, q),
+                daemon=True,
+            )
+            prefetch_thread.start()
+
+            def get_next_item():
+                t0 = time.perf_counter()
+                item = q.get()
+                wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+                if item is None:
+                    return None
+                return item + (wait_ms,)
+        else:
+            # 单线程同步读取
+            file_iter = enumerate(files, 1)
+            def get_next_item():
+                try:
+                    idx, fp = next(file_iter)
+                    t0 = time.perf_counter()
+                    try:
+                        img = _imread_unicode(fp)
+                    except Exception as e:
+                        print(f"读取图片失败跳过: {fp}, {e}")
+                        return get_next_item()
+                    read_ms = round((time.perf_counter() - t0) * 1000, 2)
+                    return (idx, fp, img, read_ms, read_ms)
+                except StopIteration:
+                    return None
+
+        while True:
+            item = get_next_item()
+            if item is None:
+                break
+            idx, fp, img, read_ms, wait_ms = item
+
+            save_ctx = {
+                "save_preprocess_steps": self._config.output.save_preprocess_steps and bool(target_dir),
+                "target_dir": target_dir,
+                "file_name": Path(fp).name,
+            }
+            out = self._orchestrator.run(image=img, save_ctx=save_ctx)
+            out.stats["read_img_ms"] = read_ms
+            out.stats["wait_img_ms"] = wait_ms
+            out.stats["total_ms"] = round(out.stats.get("total_ms", 0.0) + wait_ms, 2)
+
+            rows = _to_row_items(out.decodes, out.stats)
+            yolo_dets = _to_yolo_det_tuples(out.detections)
+
+            result = ScanResult(
+                decodes=out.decodes,
+                detections=out.detections,
+                stats=out.stats,
+                image_path=fp,
+            )
             results.results.append(result)
 
+            vis_img = img.copy()
+            if self._config.task.mode in {"detect_only", "detect_decode"} and yolo_dets:
+                vis_img = self._visualizer.draw_yolo_detections(vis_img, yolo_dets)
+            if self._config.task.mode in {"decode_only", "detect_decode"}:
+                vis_img = self._visualizer.draw(vis_img, out.decodes)
+
             if self._config.output.show:
+                cv2.imshow("Barcode Result", vis_img)
                 cv2.waitKey(1)
+
+            if self._config.output.save and target_dir:
+                if self._config.output.save_visualization:
+                    self._visualizer.save_image(vis_img, fp, target_dir)
+                if self._config.output.save_csv and self._config.task.mode in {"decode_only", "detect_decode"}:
+                    self._visualizer.save_csv(rows, fp, target_dir)
+                if self._config.output.save_csv and self._config.task.mode in {"detect_only", "detect_decode"}:
+                    self._visualizer.save_yolo_csv(yolo_dets, fp, target_dir, time_stats=out.stats)
 
             if self._config.output.verbose:
                 detect_text = "成功" if result.detections else "N/A"
                 decode_text = "成功" if result.decodes else "失败"
                 print(f"[{idx}/{total_files}] {Path(fp).name} | 定位: {detect_text} | 解码: {decode_text}")
+
+        if queue_size > 0:
+            prefetch_thread.join(timeout=1.0)
 
         if self._config.output.show:
             cv2.destroyAllWindows()
@@ -238,7 +326,7 @@ class BarcodeScanner:
             camera_cfg_path = str(_DEFAULT_CONFIG_DIR / camera_cfg_path)
         camera_cfg = load_camera_config(camera_cfg_path)
 
-        if isinstance(camera_index, str) and not camera_index.isdigit():
+        if isinstance(camera_index, str) and not str(camera_index).isdigit():
             # Jetson、RTSP 等场景走字符串视频源，由 OpenCV 的 GStreamer 后端接管。
             cap = cv2.VideoCapture(camera_index, cv2.CAP_GSTREAMER)
         else:
@@ -259,12 +347,58 @@ class BarcodeScanner:
         show_window = bool(self._config.output.show)
         video_writer = None
 
+        queue_size = self._config.task.camera_prefetch_queue_size
+        if queue_size > 0:
+            q = queue.Queue(maxsize=queue_size)
+            stop_event = threading.Event()
+            prefetch_thread = threading.Thread(
+                target=_camera_prefetch_worker,
+                args=(cap, q, camera_cfg, stop_event),
+                daemon=True,
+            )
+            prefetch_thread.start()
+
+            def get_next_frame():
+                t0 = time.perf_counter()
+                item = q.get()
+                wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+                if item is None:
+                    return None
+                return item + (wait_ms,)
+        else:
+            # 单线程同步读取
+            frame_interval = (
+                (1.0 / float(camera_cfg.target_fps))
+                if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
+                else 0.0
+            )
+            next_frame_ts = time.perf_counter()
+            frame_counter = [0]
+            
+            def get_next_frame():
+                if frame_interval > 0:
+                    now = time.perf_counter()
+                    nonlocal next_frame_ts
+                    if now < next_frame_ts:
+                        time.sleep(next_frame_ts - now)
+                    next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
+
+                t0 = time.perf_counter()
+                ok, frame = cap.read()
+                read_ms = round((time.perf_counter() - t0) * 1000, 2)
+                
+                if not ok:
+                    return None
+                    
+                frame_counter[0] += 1
+                return (frame_counter[0], frame, read_ms, read_ms)
+
         try:
             while True:
-                ok, frame = cap.read()
-                if not ok:
+                item = get_next_frame()
+                if item is None:
                     break
-                frame_idx += 1
+                frame_idx, frame, read_img_ms, wait_img_ms = item
 
                 # 管道字符串很长，不适合直接放进文件名，这里做一个安全简化。
                 safe_cam_id = str(camera_index).split()[0] if isinstance(camera_index, str) else camera_index
@@ -275,6 +409,9 @@ class BarcodeScanner:
                     "file_name": frame_name,
                 }
                 out = self._orchestrator.run(image=frame, save_ctx=save_ctx)
+                out.stats["read_img_ms"] = read_img_ms
+                out.stats["wait_img_ms"] = wait_img_ms
+                out.stats["total_ms"] = round(out.stats.get("total_ms", 0.0) + wait_img_ms, 2)
                 rows = _to_row_items(out.decodes, out.stats)
                 yolo_dets = _to_yolo_det_tuples(out.detections)
 
@@ -304,6 +441,8 @@ class BarcodeScanner:
                 if show_window:
                     cv2.imshow(camera_cfg.window_title, vis_img)
                     if cv2.waitKey(1) & 0xFF == quit_ord:
+                        if queue_size > 0:
+                            stop_event.set()
                         break
 
                 if self._config.output.save and target_dir:
@@ -329,10 +468,23 @@ class BarcodeScanner:
                             self._visualizer.save_yolo_csv(yolo_dets, frame_name, target_dir, time_stats=out.stats)
 
                 if camera_cfg.max_frames is not None and frame_idx >= int(camera_cfg.max_frames):
+                    if queue_size > 0:
+                        stop_event.set()
                     break
         except KeyboardInterrupt:
             print("\n[INFO] 接收到中断信号，正在保存录像并退出...")
+            if queue_size > 0:
+                stop_event.set()
         finally:
+            if queue_size > 0:
+                stop_event.set()
+                while not q.empty():
+                    try:
+                        q.get_nowait()
+                    except queue.Empty:
+                        break
+                prefetch_thread.join(timeout=1.0)
+            
             cap.release()
             if video_writer is not None:
                 video_writer.release()
