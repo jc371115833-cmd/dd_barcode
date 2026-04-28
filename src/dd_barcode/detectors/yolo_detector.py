@@ -27,7 +27,25 @@ class YoloDetector:
         weights = str(self.params.get("weights", "")).strip()
         device = self.params.get("device")
         if weights:
-            self._get_model(weights, device)
+            model = self._get_model(weights, device)
+            # ---- 新增：执行真正的模型预热 ----
+            print("[INFO] 开始预热模型(如果想要加速检测请开启预热，如果想启动快的话请关闭)")
+            try:
+                import numpy as np
+                imgsz = self.params.get("imgsz", 640)
+                if isinstance(imgsz, list) and len(imgsz) > 0:
+                    h, w = int(imgsz[0]), int(imgsz[-1])
+                else:
+                    h = w = int(imgsz)
+                
+                # 构造一张全黑的 numpy 图像，模拟第一帧输入
+                dummy_img = np.zeros((h, w, 3), dtype=np.uint8)
+                half = bool(self.params.get("half", False))
+                # 触发 CUDA 显存分配和 Cudnn 初始化
+                model(dummy_img, verbose=False, half=half, device=device)
+                print("[INFO] 模型预热成功")
+            except Exception as e:
+                print(f"[INFO] 模型预热失败，将在处理第一帧时自动初始化: {e}")
 
     def detect(self, image: Any, context: Dict[str, Any]) -> List[Detection]:
         """执行检测并返回结构化检测框。
