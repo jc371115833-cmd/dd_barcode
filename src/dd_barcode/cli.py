@@ -15,8 +15,10 @@ import numpy as np
 from dd_barcode.config import AppConfig, CameraConfig, load_camera_config, load_config
 from dd_barcode.core import Orchestrator
 from dd_barcode.core import decoder_registry, detector_registry
-from dd_barcode.decoders import ZxingDecoder
-from dd_barcode.detectors import YoloDetector
+from dd_barcode.decoders.zxing_decoder import ZxingDecoder
+from dd_barcode.decoders.wechat_decoder import WeChatDecoder
+from dd_barcode.decoders.dmtx_decoder import DmtxDecoder
+from dd_barcode.detectors.yolo_detector import YoloDetector
 from dd_barcode.output import SummaryReporter, Visualizer
 
 
@@ -25,6 +27,8 @@ def _register_builtin_plugins() -> None:
 
     detector_registry.register("yolo", lambda params=None: YoloDetector(params=params))
     decoder_registry.register("zxing", lambda params=None: ZxingDecoder(params=params))
+    decoder_registry.register("wechat", lambda params=None: WeChatDecoder(params=params))
+    decoder_registry.register("dmtx", lambda params=None: DmtxDecoder(params=params))
 
 
 def _imread_unicode(image_path: str) -> np.ndarray:

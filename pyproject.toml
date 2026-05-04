@@ -11,8 +11,9 @@ dependencies = [
     "pyyaml>=6.0.0",
     "pydantic>=2.0.0",
     "numpy>=1.23.0,<2.0.0",
-    "opencv-python>=4.8.0,<4.10.0.0",
+    "opencv-contrib-python>=4.8.0,<4.10.0.0",
     "zxing-cpp>=2.2.0",
+    "pylibdmtx>=0.1.10",
     "ultralytics>=8.4.40",
 ]
 

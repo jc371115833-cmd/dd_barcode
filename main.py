@@ -5,12 +5,7 @@ from dd_barcode.results import ScanResults
 # 1. 按需修改 source 为单图、文件夹或 "camera"
 # 2. 运行 `python main.py`
 # 3. 终端会打印检测框数量、解码数量与位置
-scanner = BarcodeScanner(
-    # 默认参数位于src\dd_barcode\config\default_configs\config.yaml
-    mode="detect_decode",          # detect_decode | detect_only | decode_only 三种模式
-    # source="camera",                # 摄像头："camera"
-    source="../datasets/merged_code10532_single/val/images",                        # 支持输入：图片 | 文件夹
-)
+scanner = BarcodeScanner()
 
 result = scanner.scan()
 
