@@ -20,6 +20,7 @@ from dd_barcode.decoders.wechat_decoder import WeChatDecoder
 from dd_barcode.decoders.dmtx_decoder import DmtxDecoder
 from dd_barcode.detectors.yolo_detector import YoloDetector
 from dd_barcode.output import SummaryReporter, Visualizer
+from dd_barcode.output.evaluator import DetectionEvaluator
 
 
 def _register_builtin_plugins() -> None:
@@ -300,6 +301,7 @@ def _write_summary(
     source: str,
     show_value: bool,
     total_input_images: Optional[int] = None,
+    eval_results: Dict[str, float] = None,
 ) -> None:
     """根据运行结果生成 summary 文本报告。
 
@@ -331,6 +333,7 @@ def _write_summary(
             show=show_value,
             verbose=cfg.output.verbose,
             total_input_images=total_input_images,
+            eval_results=eval_results,
         )
     else:
         summary.write_from_csv(
@@ -339,6 +342,7 @@ def _write_summary(
             save=cfg.output.save,
             show=show_value,
             verbose=cfg.output.verbose,
+            eval_results=eval_results,
         )
 
 
@@ -370,6 +374,10 @@ def _run_image_mode(
     target_dir = visualizer.get_save_dir() if cfg.output.save else None
     all_decode_count = 0
     all_detect_count = 0
+
+    evaluator = None
+    if cfg.output.evaluate_yolo and target_dir:
+        evaluator = DetectionEvaluator(save_dir=target_dir)
 
     total_files = len(files)
     queue_size = cfg.task.image_prefetch_queue_size
@@ -428,6 +436,9 @@ def _run_image_mode(
         all_detect_count += len(yolo_dets)
         all_decode_count += sum(1 for r in rows if r.get("data"))
 
+        if evaluator is not None:
+            evaluator.add_image_result(fp, out.detections, img.shape[:2])
+
         detect_success = len(yolo_dets) > 0
         decode_success = any(bool(r.get("data")) for r in rows)
         detect_text = "N/A"
@@ -462,12 +473,16 @@ def _run_image_mode(
 
     if cfg.output.show:
         cv2.destroyAllWindows()
+        
+    eval_results = evaluator.evaluate() if evaluator else None
+    
     _write_summary(
         cfg=cfg,
         summary=summary,
         target_dir=target_dir,
         source=cfg.task.source,
         show_value=cfg.output.show,
+        eval_results=eval_results,
     )
     return {
         "mode": cfg.task.mode,
@@ -671,6 +686,7 @@ def _run_camera_mode(
         source=f"camera:{camera_cfg.camera_index}",
         show_value=show_window,
         total_input_images=frame_idx,
+        eval_results=None,
     )
     return {
         "mode": cfg.task.mode,

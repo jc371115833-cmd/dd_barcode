@@ -104,3 +104,4 @@ output:
   save_csv: true # 是否保存结构化 CSV 文件，如 result.csv / yolo_detections.csv。默认: true
   save_summary: true # 是否生成 summary.txt 汇总文件，用于查看成功率、数量和耗时统计。默认: true
   save_preprocess_steps: false # 是否保存每一步 decoder 预处理的中间结果图，便于调参排查。默认: false
+  evaluate_yolo: true # 推理完成后，若存在 YOLO 格式的 txt 标签，是否自动计算 mAP、Precision、Recall 等指标并生成曲线图。默认: false

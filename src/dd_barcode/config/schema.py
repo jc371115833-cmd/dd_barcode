@@ -83,6 +83,7 @@ class OutputConfig(BaseConfig):
     save_csv: bool = True
     save_summary: bool = True
     save_preprocess_steps: bool = False
+    evaluate_yolo: bool = False
 
 
 class CameraConfig(BaseConfig):

@@ -21,6 +21,7 @@ from .cli import _register_builtin_plugins, _imread_unicode, _iter_image_files, 
 from .config import AppConfig, load_camera_config, load_config
 from .core import Orchestrator
 from .output import SummaryReporter, Visualizer
+from .output.evaluator import DetectionEvaluator
 from .results import ScanResult, ScanResults
 
 _DEFAULT_CONFIG_DIR = Path(__file__).parent / "config" / "default_configs"
@@ -215,6 +216,10 @@ class BarcodeScanner:
         results = ScanResults()
         total_files = len(files)
 
+        evaluator = None
+        if self._config.output.evaluate_yolo and target_dir:
+            evaluator = DetectionEvaluator(save_dir=target_dir)
+
         queue_size = self._config.task.image_prefetch_queue_size
         if queue_size > 0:
             q = queue.Queue(maxsize=queue_size)
@@ -268,6 +273,9 @@ class BarcodeScanner:
             rows = _to_row_items(out.decodes, out.stats)
             yolo_dets = _to_yolo_det_tuples(out.detections)
 
+            if evaluator is not None:
+                evaluator.add_image_result(fp, out.detections, img.shape[:2])
+
             result = ScanResult(
                 decodes=out.decodes,
                 detections=out.detections,
@@ -305,12 +313,15 @@ class BarcodeScanner:
         if self._config.output.show:
             cv2.destroyAllWindows()
 
+        eval_results = evaluator.evaluate() if evaluator else None
+
         _write_summary(
             cfg=self._config,
             summary=self._summary,
             target_dir=target_dir,
             source=folder_path,
             show_value=self._config.output.show,
+            eval_results=eval_results,
         )
         return results
 
@@ -498,5 +509,6 @@ class BarcodeScanner:
             source=f"camera:{camera_index}",
             show_value=show_window,
             total_input_images=frame_idx,
+            eval_results=None,
         )
         return results

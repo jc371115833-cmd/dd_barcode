@@ -37,6 +37,7 @@ class SummaryReporter:
         save: bool,
         show: bool,
         verbose: bool,
+        eval_results: Dict[str, float] = None,
     ) -> None:
         """根据 `result.csv` 生成综合 summary。"""
 
@@ -130,6 +131,12 @@ class SummaryReporter:
             f.write(f"成功图片平均时间 - Total Time(ms): {avg_success_total_ms}\n")
             f.write(f"失败图片平均时间 - Total Time(ms): {avg_fail_total_ms}\n\n")
 
+            if eval_results:
+                f.write("[YOLO 检测指标评估 (基于 GT)]\n")
+                for k, v in eval_results.items():
+                    f.write(f"{k}: {v:.4f}\n")
+                f.write("\n")
+
             if yolo_type_counter:
                 f.write("[类别数量统计 - YOLO 检测到]\n")
                 for cls_name, count in sorted(yolo_type_counter.items(), key=lambda x: (-x[1], x[0])):
@@ -165,6 +172,7 @@ class SummaryReporter:
         show: bool,
         verbose: bool,
         total_input_images: Any = None,
+        eval_results: Dict[str, float] = None,
     ) -> None:
         """根据 `yolo_detections.csv` 生成 detect-only 模式 summary。"""
 
@@ -260,8 +268,15 @@ class SummaryReporter:
             f.write(f"全部图片平均时间 - Detect Time(ms): {avg_det_ms}\n")
             f.write(f"全部图片平均时间 - YOLO Detect Time(ms): {avg_yolo_det_ms}\n")
             f.write(f"全部图片平均时间 - Total Time(ms): {avg_total_ms}\n")
-            f.write(f"成功图片平均时间 - Total Time(ms): {avg_success_total_ms}\n")
-            f.write(f"失败图片平均时间 - Total Time(ms): {avg_fail_total_ms}\n\n")
+            f.write(f"成功定位图片平均时间 - Total Time(ms): {avg_success_total_ms}\n")
+            f.write(f"未定位到图片平均时间 - Total Time(ms): {avg_fail_total_ms}\n\n")
+
+            if eval_results:
+                f.write("[YOLO 检测指标评估 (基于 GT)]\n")
+                for k, v in eval_results.items():
+                    f.write(f"{k}: {v:.4f}\n")
+                f.write("\n")
+
             f.write("[类别数量统计 - YOLO 检测到]\n")
             if yolo_type_counter:
                 for cls_name, count in sorted(yolo_type_counter.items(), key=lambda x: (-x[1], x[0])):
