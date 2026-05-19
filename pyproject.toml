@@ -14,6 +14,7 @@ dependencies = [
     "opencv-contrib-python>=4.8.0,<4.10.0.0",
     "zxing-cpp>=2.2.0",
     "pylibdmtx>=0.1.10",
+    "pyzbar>=0.1.9",
 ]
 
 [project.optional-dependencies]

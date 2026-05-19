@@ -18,6 +18,8 @@ from dd_barcode.core import decoder_registry, detector_registry
 from dd_barcode.decoders.zxing_decoder import ZxingDecoder
 from dd_barcode.decoders.wechat_decoder import WeChatDecoder
 from dd_barcode.decoders.dmtx_decoder import DmtxDecoder
+from dd_barcode.decoders.opencv_qr_decoder import OpenCVQrDecoder
+from dd_barcode.decoders.zbar_decoder import ZbarDecoder
 from dd_barcode.detectors.yolo_detector import YoloDetector
 from dd_barcode.output import SummaryReporter, Visualizer
 from dd_barcode.output.evaluator import DetectionEvaluator
@@ -30,6 +32,8 @@ def _register_builtin_plugins() -> None:
     decoder_registry.register("zxing", lambda params=None: ZxingDecoder(params=params))
     decoder_registry.register("wechat", lambda params=None: WeChatDecoder(params=params))
     decoder_registry.register("dmtx", lambda params=None: DmtxDecoder(params=params))
+    decoder_registry.register("opencv_qr", lambda params=None: OpenCVQrDecoder(params=params))
+    decoder_registry.register("zbar", lambda params=None: ZbarDecoder(params=params))
 
 
 def _imread_unicode(image_path: str) -> np.ndarray:
