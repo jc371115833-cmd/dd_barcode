@@ -84,17 +84,19 @@ conda install pytorch torchvision cpuonly -c pytorch
 
 ### 2.3 安装项目依赖
 
-安装完 PyTorch 后，将项目以**可编辑模式**安装到当前 conda 环境：
+安装完你自己的 `PyTorch` / `Torchvision` 后，再安装项目依赖。
 
 ```bash
 uv pip install -e .
-# 注：pytorch可能会被覆盖，要重新装一遍
+uv pip install ultralytics --no-deps
 ```
 
-- 执行后会自动安装 `pyproject.toml` 中列出的所有第三方依赖，同时注册 `dd-barcode` 命令行入口。
+- 第一条命令只安装项目基础依赖，不会自动安装 `PyTorch`。
+- 第二条命令安装 `ultralytics`，并通过 `--no-deps` 明确禁止它覆盖你已经手动安装好的 `torch` / `torchvision`。
+- 执行后会注册 `dd-barcode` 命令行入口。
 
 > 不要使用 `uv sync`，因为 `uv sync` 会无视当前的 conda 环境，强制在项目目录下创建一个新的 `.venv` 虚拟环境。
-> 后续如果在开发过程中需要安装新的第三方库，同样使用 `uv pip install` 即可。
+> 后续如果需要升级 `ultralytics`，仍建议使用 `uv pip install ultralytics --no-deps`，避免误改 `torch` 相关依赖。
 
 ### 2.4 运行程序
 

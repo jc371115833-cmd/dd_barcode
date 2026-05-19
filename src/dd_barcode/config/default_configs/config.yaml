@@ -10,7 +10,7 @@ task:
   # 默认值为 test.jpg。下面保留几个常见示例，按需取消注释即可。
   # source: camera
   # source: ../datasets/merged_code10532_single/val/images
-  source: C:\Users\ROG\Desktop\二维码数据集\最终数据集\qrcode_public3112_single\val\images
+  source: E:\二维码数据集\最终数据集\barcode2806\val\images
   camera_config_path: camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
   image_prefetch_queue_size: 10 # 图片/文件夹模式的后台预读队列长度，值越大内存占用越大，默认: 2
   camera_prefetch_queue_size: 1 # 摄像头模式的后台预读队列长度，一般为1以避免画面延迟，默认: 1
