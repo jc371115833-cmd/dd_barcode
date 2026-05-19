@@ -37,6 +37,21 @@ class DetectorConfig(BaseConfig):
     params: Dict[str, Any] = Field(default_factory=dict)
 
 
+class DecoderRouteConfig(BaseConfig):
+    """单个类别对应的解码路由配置。"""
+
+    primary: str
+    fallbacks: List[str] = Field(default_factory=list)
+
+
+class DecoderRouterConfig(BaseConfig):
+    """分类解码路由配置。"""
+
+    enabled: bool = False
+    default_decoder: Optional[str] = None
+    routes: Dict[str, DecoderRouteConfig] = Field(default_factory=dict)
+
+
 class PipelineConfig(BaseConfig):
     """检测与解码之间的组合策略配置。"""
 
@@ -44,6 +59,7 @@ class PipelineConfig(BaseConfig):
     full_image_fallback: bool = False
     prior_min_conf: float = 0.0
     class_symbol_map: Dict[str, List[str]] = Field(default_factory=dict)
+    decoder_router: DecoderRouterConfig = Field(default_factory=DecoderRouterConfig)
 
 
 class DecoderPreprocessConfig(BaseConfig):

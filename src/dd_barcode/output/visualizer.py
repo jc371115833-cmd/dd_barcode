@@ -111,7 +111,7 @@ class Visualizer:
             "Preprocess Decoder Time(ms)",
             "Detect Time(ms)",
             "YOLO Detect Time(ms)",
-            "ZXing Detect Time(ms)",
+            "Decoder Detect Time(ms)",
         ]
         with open(csv_path, mode="a", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(f, fieldnames=headers)
@@ -133,7 +133,7 @@ class Visualizer:
                         "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
                         "Detect Time(ms)": ts.get("detect_ms", ""),
                         "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "ZXing Detect Time(ms)": ts.get("zxing_detect_ms", ""),
+                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
                     }
                 )
 
@@ -161,7 +161,7 @@ class Visualizer:
             "Preprocess Decoder Time(ms)",
             "Detect Time(ms)",
             "YOLO Detect Time(ms)",
-            "ZXing Detect Time(ms)",
+            "Decoder Detect Time(ms)",
         ]
         with open(csv_path, mode="a", newline="", encoding="utf-8-sig") as f:
             writer = csv.DictWriter(f, fieldnames=headers)
@@ -184,7 +184,7 @@ class Visualizer:
                         "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
                         "Detect Time(ms)": ts.get("detect_ms", ""),
                         "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "ZXing Detect Time(ms)": ts.get("zxing_detect_ms", ""),
+                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
                     }
                 )
                 return
@@ -206,7 +206,7 @@ class Visualizer:
                         "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
                         "Detect Time(ms)": ts.get("detect_ms", ""),
                         "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "ZXing Detect Time(ms)": ts.get("zxing_detect_ms", ""),
+                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
                     }
                 )
 

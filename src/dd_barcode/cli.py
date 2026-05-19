@@ -338,6 +338,9 @@ def _write_summary(
             verbose=cfg.output.verbose,
             total_input_images=total_input_images,
             eval_results=eval_results,
+            decoder_name=cfg.decoder.name,
+            decoder_router_enabled=bool(cfg.pipeline.decoder_router.enabled),
+            default_decoder_name=str(cfg.pipeline.decoder_router.default_decoder or ""),
         )
     else:
         summary.write_from_csv(
@@ -347,6 +350,9 @@ def _write_summary(
             show=show_value,
             verbose=cfg.output.verbose,
             eval_results=eval_results,
+            decoder_name=cfg.decoder.name,
+            decoder_router_enabled=bool(cfg.pipeline.decoder_router.enabled),
+            default_decoder_name=str(cfg.pipeline.decoder_router.default_decoder or ""),
         )
 
 

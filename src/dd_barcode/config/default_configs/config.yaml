@@ -10,7 +10,7 @@ task:
   # 默认值为 test.jpg。下面保留几个常见示例，按需取消注释即可。
   # source: camera
   # source: ../datasets/merged_code10532_single/val/images
-  source: E:\二维码数据集\最终数据集\barcode2806\val\images
+  source: E:\二维码数据集\最终数据集\merged_code10532_single\val\images
   camera_config_path: camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
   image_prefetch_queue_size: 10 # 图片/文件夹模式的后台预读队列长度，值越大内存占用越大，默认: 2
   camera_prefetch_queue_size: 1 # 摄像头模式的后台预读队列长度，一般为1以避免画面延迟，默认: 1
@@ -70,7 +70,7 @@ preprocess_decoder:
 # 在 decode_only 模式下，它直接对整图解码。
 decoder:
   # name 必须和注册中心中已注册的解码器名称一致。
-  # 当前内置实现为 zxing, wechat, dmtx。
+  # 当前内置实现为 zxing, wechat, dmtx, zbar, opencv_qr。
   name: zxing # 解码器名称，默认: zxing
   params:
     symbols: null # 默认支持的码制列表；仅在没有类别先验或检测器未输出类别时生效。默认: [QRCODE, DATA_MATRIX, CODE128, CODE39, EAN13]
@@ -92,6 +92,19 @@ pipeline:
     qrcode: [QRCODE]
     dmcode: [DATA_MATRIX]
     barcode: [CODE128, CODE39, EAN13, EAN8, UPCA, UPCE, PDF417, ITF]
+  decoder_router: # 分类解码路由器；按 detector 类别把 ROI 分发给不同 decoder，并支持 fallback
+    enabled: true # 是否启用分类解码路由；仅 detect_decode 模式生效。默认: false
+    default_decoder: zxing # 路由未命中或置信度不足时使用的默认解码器；不填时回退到 decoder.name
+    routes:
+      qrcode:
+        primary: wechat
+        fallbacks: [opencv_qr, zxing]
+      dmcode:
+        primary: zxing
+        fallbacks: [dmtx]
+      barcode:
+        primary: zbar
+        fallbacks: [zxing]
 
 # ===================执行顺序 6/6：输出===================
 # output 只影响“展示和落盘”，不会改变识别结果本身。
