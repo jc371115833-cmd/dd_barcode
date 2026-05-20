@@ -114,27 +114,34 @@ class Visualizer:
             "Decoder Detect Time(ms)",
         ]
         with open(csv_path, mode="a", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=headers)
+            writer = csv.DictWriter(
+                f,
+                fieldnames=headers,
+                quoting=csv.QUOTE_ALL,
+                escapechar="\\",
+            )
             if not file_exists:
                 writer.writeheader()
             filename = os.path.basename(src_path)
             for row in rows:
                 ts = row.get("time_stats", {})
                 writer.writerow(
-                    {
-                        "File Name": filename,
-                        "Barcode Type": row.get("type", ""),
-                        "Content": row.get("data", ""),
-                        "Rect (x,y,w,h)": str(row.get("rect", "")),
-                        "Total Time(ms)": ts.get("total_ms", ""),
-                        "Read Time(ms)": ts.get("read_img_ms", ""),
-                        "Wait Time(ms)": ts.get("wait_img_ms", ""),
-                        "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
-                        "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
-                        "Detect Time(ms)": ts.get("detect_ms", ""),
-                        "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
-                    }
+                    self._sanitize_csv_row(
+                        {
+                            "File Name": filename,
+                            "Barcode Type": row.get("type", ""),
+                            "Content": row.get("data", ""),
+                            "Rect (x,y,w,h)": str(row.get("rect", "")),
+                            "Total Time(ms)": ts.get("total_ms", ""),
+                            "Read Time(ms)": ts.get("read_img_ms", ""),
+                            "Wait Time(ms)": ts.get("wait_img_ms", ""),
+                            "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
+                            "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
+                            "Detect Time(ms)": ts.get("detect_ms", ""),
+                            "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
+                            "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
+                        }
+                    )
                 )
 
     def save_yolo_csv(
@@ -164,28 +171,35 @@ class Visualizer:
             "Decoder Detect Time(ms)",
         ]
         with open(csv_path, mode="a", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=headers)
+            writer = csv.DictWriter(
+                f,
+                fieldnames=headers,
+                quoting=csv.QUOTE_ALL,
+                escapechar="\\",
+            )
             if not file_exists:
                 writer.writeheader()
             filename = os.path.basename(src_path)
             ts = time_stats or {}
             if not detections:
                 writer.writerow(
-                    {
-                        "File Name": filename,
-                        "YOLO Class": "",
-                        "YOLO Class ID": "",
-                        "YOLO Confidence": "",
-                        "Rect (x1,y1,x2,y2)": "",
-                        "Total Time(ms)": ts.get("total_ms", ""),
-                        "Read Time(ms)": ts.get("read_img_ms", ""),
-                        "Wait Time(ms)": ts.get("wait_img_ms", ""),
-                        "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
-                        "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
-                        "Detect Time(ms)": ts.get("detect_ms", ""),
-                        "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
-                    }
+                    self._sanitize_csv_row(
+                        {
+                            "File Name": filename,
+                            "YOLO Class": "",
+                            "YOLO Class ID": "",
+                            "YOLO Confidence": "",
+                            "Rect (x1,y1,x2,y2)": "",
+                            "Total Time(ms)": ts.get("total_ms", ""),
+                            "Read Time(ms)": ts.get("read_img_ms", ""),
+                            "Wait Time(ms)": ts.get("wait_img_ms", ""),
+                            "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
+                            "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
+                            "Detect Time(ms)": ts.get("detect_ms", ""),
+                            "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
+                            "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
+                        }
+                    )
                 )
                 return
             for det in detections:
@@ -193,21 +207,23 @@ class Visualizer:
                 cls_id = int(det[5]) if len(det) >= 6 else -1
                 cls_name = str(det[6]) if len(det) >= 7 else ""
                 writer.writerow(
-                    {
-                        "File Name": filename,
-                        "YOLO Class": cls_name,
-                        "YOLO Class ID": cls_id,
-                        "YOLO Confidence": round(float(conf), 4),
-                        "Rect (x1,y1,x2,y2)": str([x1, y1, x2, y2]),
-                        "Total Time(ms)": ts.get("total_ms", ""),
-                        "Read Time(ms)": ts.get("read_img_ms", ""),
-                        "Wait Time(ms)": ts.get("wait_img_ms", ""),
-                        "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
-                        "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
-                        "Detect Time(ms)": ts.get("detect_ms", ""),
-                        "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
-                        "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
-                    }
+                    self._sanitize_csv_row(
+                        {
+                            "File Name": filename,
+                            "YOLO Class": cls_name,
+                            "YOLO Class ID": cls_id,
+                            "YOLO Confidence": round(float(conf), 4),
+                            "Rect (x1,y1,x2,y2)": str([x1, y1, x2, y2]),
+                            "Total Time(ms)": ts.get("total_ms", ""),
+                            "Read Time(ms)": ts.get("read_img_ms", ""),
+                            "Wait Time(ms)": ts.get("wait_img_ms", ""),
+                            "Preprocess Time(ms)": ts.get("preprocess_ms", ""),
+                            "Preprocess Decoder Time(ms)": ts.get("preprocess_decoder_ms", ""),
+                            "Detect Time(ms)": ts.get("detect_ms", ""),
+                            "YOLO Detect Time(ms)": ts.get("yolo_detect_ms", ""),
+                            "Decoder Detect Time(ms)": ts.get("decoder_detect_ms", ts.get("zxing_detect_ms", "")),
+                        }
+                    )
                 )
 
     def _pick_color(self, code_type: str) -> Tuple[int, int, int]:
@@ -218,3 +234,20 @@ class Visualizer:
         if code_type == "QRCODE":
             return self.draw_color_qr
         return self.draw_color_other
+
+    @staticmethod
+    def _sanitize_csv_row(row: Dict[str, Any]) -> Dict[str, Any]:
+        """清洗 CSV 行内容，避免控制字符导致写出失败。"""
+        sanitized: Dict[str, Any] = {}
+        for key, value in row.items():
+            if value is None:
+                sanitized[key] = ""
+                continue
+            if isinstance(value, (int, float)):
+                sanitized[key] = value
+                continue
+            text = str(value)
+            text = text.replace("\x00", "")
+            text = text.replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
+            sanitized[key] = text
+        return sanitized
