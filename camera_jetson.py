@@ -9,7 +9,7 @@ from dd_barcode import BarcodeScanner
 # gstreamer_pipeline = "v4l2src device=/dev/video0 ! video/x-raw, width=640, height=480, framerate=30/1 ! videoconvert ! appsink"
 gstreamer_pipeline = (
     "nvarguscamerasrc ! "
-    "video/x-raw(memory:NVMM), width=(int)1280, height=(int)720, format=(string)NV12, framerate=(fraction)30/1 ! "
+    "video/x-raw(memory:NVMM), width=(int)1280, height=(int)720, format=(string)NV12, framerate=(fraction)60/1 ! "
     "nvvidconv flip-method=0 ! "
     "video/x-raw, width=(int)1280, height=(int)720, format=(string)BGRx ! "
     "videoconvert ! "
@@ -25,7 +25,7 @@ scanner = BarcodeScanner(
     mode="detect_decode",      # detect_decode | detect_only | decode_only
     source=gstreamer_pipeline, # 传入 GStreamer 管道字符串
     show=True,                 # 无物理显示器时请设为 False
-    save=False,                # 是否保存图片、视频、CSV
+    save=True,                # 是否保存图片、视频、CSV
 )
 
 result = scanner.scan()

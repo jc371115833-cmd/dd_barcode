@@ -9,9 +9,11 @@ task:
   # 3. camera，表示读取摄像头
   # 默认值为 test.jpg。下面保留几个常见示例，按需取消注释即可。
   # source: camera
-  source: test1.jpg
-  # source: C:/Users/jjc37/Desktop/最终数据集/merged_code10532_single/val/images
+  # source: ../datasets/merged_code10532_single/val/images
+  source: E:\二维码数据集\最终数据集\merged_code10532_single\val\images
   camera_config_path: camera.yaml # 摄像头配置文件路径；当 source=camera 时生效。相对路径会相对当前主配置文件解析，默认: camera.yaml
+  image_prefetch_queue_size: 10 # 图片/文件夹模式的后台预读队列长度，值越大内存占用越大，默认: 2
+  camera_prefetch_queue_size: 1 # 摄像头模式的后台预读队列长度，一般为1以避免画面延迟，默认: 1
 
 # ===================执行顺序 2/6：Detector（定位）===================
 # detector 只负责“找框”，也就是定位条码/二维码大致位置。
@@ -21,12 +23,13 @@ detector:
   # 当前内置实现为 yolo。
   name: yolo # 检测器名称，默认: yolo
   params:
-    weights: models/yolo26/yolo26n/weights/best.pt # 模型权重路径；使用 yolo 检测器时通常必填。默认: 空字符串
+    weights: models/yolo26/yolo26n/weights/best.pt  # 模型权重路径；使用 yolo 检测器时通常必填。默认: 空字符串
     conf_thres: 0.25 # 置信度阈值；值越大越严格，误检更少但漏检可能更多。默认: 0.25
-    device: "cpu" # 推理设备；可选 cpu、0、0,1 等。null 或不填表示由底层框架自动选择，默认: null
+    device: "0" # 推理设备；可选 cpu、0、0,1 等。null 或不填表示由底层框架自动选择，默认: null
     half: false # 是否启用半精度 FP16 推理；通常在支持的 GPU 上可加速，CPU 下一般不建议开启，默认: false
     int8: false # 是否使用 INT8 量化模型；通常只对已导出的 INT8 后端模型有意义，标准 .pt 推理一般不会直接消费该参数，默认: false
     imgsz: 640 # 推理输入尺寸；通常与训练或导出时的推荐尺寸保持一致，默认: 640
+    max_det: 10 # 最多保留多少个检测框；用于限制后处理返回框数量，默认: 不限制
 
 # ===================执行顺序 3/6：Decoder 前预处理===================
 # 这一段控制“解码前”的图像增强步骤。
@@ -67,12 +70,12 @@ preprocess_decoder:
 # 在 decode_only 模式下，它直接对整图解码。
 decoder:
   # name 必须和注册中心中已注册的解码器名称一致。
-  # 当前内置实现为 zxing。
+  # 当前内置实现为 zxing, wechat, dmtx, zbar, opencv_qr。
   name: zxing # 解码器名称，默认: zxing
   params:
-    symbols: null # 限制候选码制；例如 [QRCODE, DATA_MATRIX]。null 表示不限制，让解码器尝试所有支持类型，默认: null
+    symbols: null # 默认支持的码制列表；仅在没有类别先验或检测器未输出类别时生效。默认: [QRCODE, DATA_MATRIX, CODE128, CODE39, EAN13]
 
-    multi_scale: true # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
+    multi_scale: false # 是否开启多尺度解码；true 时会按 scales 中的比例分别尝试，可提升部分模糊/小目标图片的成功率，但会增加耗时，默认: false
     scales: [0.5, 1.0, 1.5] # 多尺度比例列表；仅 multi_scale=true 时生效。默认: [0.5, 1.0, 1.5]
 
 # ===================执行顺序 5/6：detect+decode 组合策略===================
@@ -89,14 +92,29 @@ pipeline:
     qrcode: [QRCODE]
     dmcode: [DATA_MATRIX]
     barcode: [CODE128, CODE39, EAN13, EAN8, UPCA, UPCE, PDF417, ITF]
+  decoder_router: # 分类解码路由器；按 detector 类别把 ROI 分发给不同 decoder，并支持 fallback
+    enabled: true # 是否启用分类解码路由；仅 detect_decode 模式生效。默认: false
+    default_decoder: zxing # 路由未命中或置信度不足时使用的默认解码器；不填时回退到 decoder.name
+    routes:
+      qrcode:
+        primary: wechat
+        fallbacks: [opencv_qr, zxing]
+      dmcode:
+        primary: zxing
+        fallbacks: [dmtx]
+      barcode:
+        primary: zbar
+        fallbacks: [zxing]
 
 # ===================执行顺序 6/6：输出===================
 # output 只影响“展示和落盘”，不会改变识别结果本身。
 # 如果只是想快速跑通流程，可以先把 save/show 都关掉。
 output:
-  save: true # 是否保存结果文件；包括可视化图片、CSV、summary 等。默认: false
+  save: true # 是否启用结果落盘总开关；关闭后可视化图片、CSV、summary 等都不会写入磁盘。默认: false
   save_dir: null # 保存目录；null 表示由程序自动创建 runs/predict* 目录。默认: null
   show: false # 是否弹窗显示识别结果；适合本地调试，服务器环境通常关闭。默认: false
+  save_visualization: false # 是否保存可视化图片（带检测框/解码结果的图片）；默认: true
   save_csv: true # 是否保存结构化 CSV 文件，如 result.csv / yolo_detections.csv。默认: true
   save_summary: true # 是否生成 summary.txt 汇总文件，用于查看成功率、数量和耗时统计。默认: true
   save_preprocess_steps: false # 是否保存每一步 decoder 预处理的中间结果图，便于调参排查。默认: false
+  evaluate_yolo: true # 推理完成后，若存在 YOLO 格式的 txt 标签，是否自动计算 mAP、Precision、Recall 等指标并生成曲线图。默认: false

@@ -15,9 +15,14 @@ import numpy as np
 from dd_barcode.config import AppConfig, CameraConfig, load_camera_config, load_config
 from dd_barcode.core import Orchestrator
 from dd_barcode.core import decoder_registry, detector_registry
-from dd_barcode.decoders import ZxingDecoder
-from dd_barcode.detectors import YoloDetector
+from dd_barcode.decoders.zxing_decoder import ZxingDecoder
+from dd_barcode.decoders.wechat_decoder import WeChatDecoder
+from dd_barcode.decoders.dmtx_decoder import DmtxDecoder
+from dd_barcode.decoders.opencv_qr_decoder import OpenCVQrDecoder
+from dd_barcode.decoders.zbar_decoder import ZbarDecoder
+from dd_barcode.detectors.yolo_detector import YoloDetector
 from dd_barcode.output import SummaryReporter, Visualizer
+from dd_barcode.output.evaluator import DetectionEvaluator
 
 
 def _register_builtin_plugins() -> None:
@@ -25,6 +30,10 @@ def _register_builtin_plugins() -> None:
 
     detector_registry.register("yolo", lambda params=None: YoloDetector(params=params))
     decoder_registry.register("zxing", lambda params=None: ZxingDecoder(params=params))
+    decoder_registry.register("wechat", lambda params=None: WeChatDecoder(params=params))
+    decoder_registry.register("dmtx", lambda params=None: DmtxDecoder(params=params))
+    decoder_registry.register("opencv_qr", lambda params=None: OpenCVQrDecoder(params=params))
+    decoder_registry.register("zbar", lambda params=None: ZbarDecoder(params=params))
 
 
 def _imread_unicode(image_path: str) -> np.ndarray:
@@ -296,6 +305,7 @@ def _write_summary(
     source: str,
     show_value: bool,
     total_input_images: Optional[int] = None,
+    eval_results: Dict[str, float] = None,
 ) -> None:
     """根据运行结果生成 summary 文本报告。
 
@@ -327,6 +337,10 @@ def _write_summary(
             show=show_value,
             verbose=cfg.output.verbose,
             total_input_images=total_input_images,
+            eval_results=eval_results,
+            decoder_name=cfg.decoder.name,
+            decoder_router_enabled=bool(cfg.pipeline.decoder_router.enabled),
+            default_decoder_name=str(cfg.pipeline.decoder_router.default_decoder or ""),
         )
     else:
         summary.write_from_csv(
@@ -335,6 +349,10 @@ def _write_summary(
             save=cfg.output.save,
             show=show_value,
             verbose=cfg.output.verbose,
+            eval_results=eval_results,
+            decoder_name=cfg.decoder.name,
+            decoder_router_enabled=bool(cfg.pipeline.decoder_router.enabled),
+            default_decoder_name=str(cfg.pipeline.decoder_router.default_decoder or ""),
         )
 
 
@@ -367,20 +385,49 @@ def _run_image_mode(
     all_decode_count = 0
     all_detect_count = 0
 
+    evaluator = None
+    if cfg.output.evaluate_yolo and target_dir:
+        evaluator = DetectionEvaluator(save_dir=target_dir)
+
     total_files = len(files)
-    q = queue.Queue(maxsize=2)
-    prefetch_thread = threading.Thread(
-        target=_image_prefetch_worker,
-        args=(files, q),
-        daemon=True,
-    )
-    prefetch_thread.start()
+    queue_size = cfg.task.image_prefetch_queue_size
+    if queue_size > 0:
+        q = queue.Queue(maxsize=queue_size)
+        prefetch_thread = threading.Thread(
+            target=_image_prefetch_worker,
+            args=(files, q),
+            daemon=True,
+        )
+        prefetch_thread.start()
+        def get_next_item():
+            t0 = time.perf_counter()
+            item = q.get()
+            wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+            if item is None:
+                return None
+            return item + (wait_ms,)
+    else:
+        file_iter = enumerate(files, 1)
+        def get_next_item():
+            try:
+                idx, fp = next(file_iter)
+                t0 = time.perf_counter()
+                try:
+                    img = _imread_unicode(fp)
+                except Exception as e:
+                    print(f"读取图片失败跳过: {fp}, {e}")
+                    return get_next_item()
+                read_ms = round((time.perf_counter() - t0) * 1000, 2)
+                # 单线程下，等待时间就是读取时间
+                return (idx, fp, img, read_ms, read_ms)
+            except StopIteration:
+                return None
 
     while True:
-        item = q.get()
+        item = get_next_item()
         if item is None:
             break
-        idx, fp, img, read_ms = item
+        idx, fp, img, read_ms, wait_ms = item
 
         save_ctx = {
             "save_preprocess_steps": cfg.output.save_preprocess_steps and bool(target_dir),
@@ -390,12 +437,17 @@ def _run_image_mode(
         out = orchestrator.run(image=img, save_ctx=save_ctx)
         stats = dict(out.stats)
         stats["read_img_ms"] = read_ms
-        stats["total_ms"] = round(read_ms + stats.get("total_ms", 0.0), 2)
+        stats["wait_img_ms"] = wait_ms
+        # 实际耗时 = 等待时间 + 推理时间
+        stats["total_ms"] = round(wait_ms + stats.get("total_ms", 0.0), 2)
 
         rows = _to_row_items(out.decodes, stats)
         yolo_dets = _to_yolo_det_tuples(out.detections)
         all_detect_count += len(yolo_dets)
         all_decode_count += sum(1 for r in rows if r.get("data"))
+
+        if evaluator is not None:
+            evaluator.add_image_result(fp, out.detections, img.shape[:2])
 
         detect_success = len(yolo_dets) > 0
         decode_success = any(bool(r.get("data")) for r in rows)
@@ -419,22 +471,28 @@ def _run_image_mode(
             cv2.imshow("Barcode Result", vis_img)
             cv2.waitKey(1)
         if cfg.output.save and target_dir:
-            visualizer.save_image(vis_img, fp, target_dir)
+            if cfg.output.save_visualization:
+                visualizer.save_image(vis_img, fp, target_dir)
             if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                 visualizer.save_csv(rows, fp, target_dir)
             if cfg.output.save_csv and cfg.task.mode in {"detect_only", "detect_decode"}:
                 visualizer.save_yolo_csv(yolo_dets, fp, target_dir, time_stats=stats)
 
-    prefetch_thread.join(timeout=1.0)
+    if queue_size > 0:
+        prefetch_thread.join(timeout=1.0)
 
     if cfg.output.show:
         cv2.destroyAllWindows()
+        
+    eval_results = evaluator.evaluate() if evaluator else None
+    
     _write_summary(
         cfg=cfg,
         summary=summary,
         target_dir=target_dir,
         source=cfg.task.source,
         show_value=cfg.output.show,
+        eval_results=eval_results,
     )
     return {
         "mode": cfg.task.mode,
@@ -491,21 +549,58 @@ def _run_camera_mode(
     video_writer: Optional[cv2.VideoWriter] = None
     show_window = bool(cfg.output.show)
 
-    q = queue.Queue(maxsize=1)
-    stop_event = threading.Event()
-    prefetch_thread = threading.Thread(
-        target=_camera_prefetch_worker,
-        args=(cap, q, camera_cfg, stop_event),
-        daemon=True,
-    )
-    prefetch_thread.start()
+    queue_size = cfg.task.camera_prefetch_queue_size
+    if queue_size > 0:
+        q = queue.Queue(maxsize=queue_size)
+        stop_event = threading.Event()
+        prefetch_thread = threading.Thread(
+            target=_camera_prefetch_worker,
+            args=(cap, q, camera_cfg, stop_event),
+            daemon=True,
+        )
+        prefetch_thread.start()
+        def get_next_frame():
+            t0 = time.perf_counter()
+            item = q.get()
+            wait_ms = round((time.perf_counter() - t0) * 1000, 2)
+            if item is None:
+                return None
+            return item + (wait_ms,)
+    else:
+        frame_interval = (
+            (1.0 / float(camera_cfg.target_fps))
+            if camera_cfg.target_fps and float(camera_cfg.target_fps) > 0
+            else 0.0
+        )
+        next_frame_ts = time.perf_counter()
+        frame_counter = [0]
+        stop_event = threading.Event()
+        
+        def get_next_frame():
+            if frame_interval > 0:
+                now = time.perf_counter()
+                nonlocal next_frame_ts
+                if now < next_frame_ts:
+                    time.sleep(next_frame_ts - now)
+                next_frame_ts = max(next_frame_ts + frame_interval, time.perf_counter())
+
+            t0 = time.perf_counter()
+            ok, frame = cap.read()
+            read_ms = round((time.perf_counter() - t0) * 1000, 2)
+            
+            if not ok:
+                return None
+                
+            frame_counter[0] += 1
+            # 单线程下，等待时间就是读取时间
+            return (frame_counter[0], frame, read_ms, read_ms)
 
     try:
         while True:
-            item = q.get()
+            item = get_next_frame()
             if item is None:
                 break
-            frame_idx, frame, read_ms = item
+            frame_idx, frame, read_ms, wait_ms = item
             safe_cam_id = str(camera_cfg.camera_index).split()[0] if isinstance(camera_cfg.camera_index, str) else camera_cfg.camera_index
             frame_name = f"camera_{safe_cam_id}_frame_{frame_idx:06d}.jpg"
 
@@ -518,6 +613,8 @@ def _run_camera_mode(
 
             stats = dict(out.stats)
             stats["read_img_ms"] = read_ms
+            stats["wait_img_ms"] = wait_ms
+            stats["total_ms"] = round(wait_ms + stats.get("total_ms", 0.0), 2)
             rows = _to_row_items(out.decodes, stats)
             yolo_dets = _to_yolo_det_tuples(out.detections)
             all_detect_count += len(yolo_dets)
@@ -565,7 +662,8 @@ def _run_camera_mode(
                     if video_writer is not None:
                         video_writer.write(vis_img)
                 elif camera_cfg.save_frames:
-                    visualizer.save_image(vis_img, frame_name, target_dir)
+                    if cfg.output.save_visualization:
+                        visualizer.save_image(vis_img, frame_name, target_dir)
 
                 if cfg.output.save_csv and cfg.task.mode in {"decode_only", "detect_decode"}:
                     visualizer.save_csv(rows, frame_name, target_dir)
@@ -577,13 +675,14 @@ def _run_camera_mode(
                 break
     finally:
         stop_event.set()
-        while not q.empty():
-            try:
-                q.get_nowait()
-            except queue.Empty:
-                break
-
-        prefetch_thread.join(timeout=1.0)
+        if queue_size > 0:
+            while not q.empty():
+                try:
+                    q.get_nowait()
+                except queue.Empty:
+                    break
+            prefetch_thread.join(timeout=1.0)
+            
         cap.release()
         if video_writer is not None:
             video_writer.release()
@@ -597,6 +696,7 @@ def _run_camera_mode(
         source=f"camera:{camera_cfg.camera_index}",
         show_value=show_window,
         total_input_images=frame_idx,
+        eval_results=None,
     )
     return {
         "mode": cfg.task.mode,
